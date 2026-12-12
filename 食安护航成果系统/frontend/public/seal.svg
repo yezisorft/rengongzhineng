@@ -1,0 +1,11 @@
+<svg viewBox="0 0 50 50" xmlns="http://www.w3.org/2000/svg" fill="none">
+ <defs><clipPath id="round"><circle cx="25" cy="25" r="22"/></clipPath></defs>
+ <circle cx="25" cy="25" r="23" fill="#fbf9ef" stroke="#104c40" stroke-width="2"/>
+ <g clip-path="url(#round)">
+  <circle cx="31.8" cy="13.4" r="5.2" fill="#c65534"/>
+  <path fill="#104c40" d="M-2 32C9 23 12 26 20 21Q26 16 30 20Q40 19 50 13L52 55H-2Z"/>
+  <path d="M1 31Q18 23 41 36M1 37Q15 29 34 43M9 40Q18 38 27 48M26 30Q35 23 47 23M35 33Q40 30 48 30" stroke="#fbf9ef" stroke-width="1.9"/>
+  <path d="M16 28C16 22 18 16 23 12" stroke="#104c40" stroke-width="1.8"/>
+  <path d="M16.7 22C10 22 8.5 19 8 14Q16 14 16.7 22M17.6 18Q16 10 25 8Q24 16 17.6 18" fill="#104c40"/>
+ </g>
+</svg>

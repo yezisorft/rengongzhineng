@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+target/
+.env
+.env.local
+*.key
+*.pem
+食安护航成果系统/data/
+食安护航成果系统/uploads/
+食安护航成果系统/runtime/
+食安护航成果系统/backend/test-login.json

@@ -1,0 +1,14 @@
+{
+  "folders": [{"path":"."}],
+  "settings": {
+    "files.exclude": {"**/node_modules":true,"**/target":true,"runtime/java":true,"data":true},
+    "search.exclude": {"frontend/dist":true,"runtime":true,"data":true,"**/node_modules":true,"**/target":true}
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {"label":"打开食安护航","type":"process","command":"${workspaceFolder}/启动食安护航.command","problemMatcher":[]},
+      {"label":"停止食安护航","type":"process","command":"${workspaceFolder}/停止食安护航.command","problemMatcher":[]}
+    ]
+  }
+}

@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>食安护航 · 浙江非遗预包装食品信息总览与核对框架</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 顶部导航 -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" id="brandHome" title="返回公开信息总览">
+        <div class="brand-seal">食安</div>
+        <div class="brand-text">
+          <strong>食安护航</strong>
+          <span>浙江非遗食品 · 准确介绍与买前看懂</span>
+        </div>
+      </div>
+      <nav class="nav-tabs" aria-label="主导航">
+        <button class="nav-tab active" data-view="overview" id="tab-overview">公开信息总览</button>
+        <button class="nav-tab" data-view="workshop" id="tab-workshop">工坊及销售者</button>
+        <button class="nav-tab" data-view="consumer" id="tab-consumer">消费者</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== 视图一：公开信息总览（首页） ==================== -->
+    <section id="view-overview" class="view-section active">
+      <div class="hero-atlas">
+        <div>
+          <div class="hero-kicker">浙江非遗食品图册 · 校赛本地交互原型 V1</div>
+          <h1>让工坊把非遗食品介绍准确，让消费者买前看得明白</h1>
+          <p>
+            基于团队“挑战杯”对浙江省 22 项非遗食品的调研档案，围绕同一款预包装非遗食品，为<strong>工坊及销售者</strong>提供上架前标签核对与 NRV% 复算，为<strong>消费者</strong>提供配料、致敏提示与单块能量换算阅读。
+          </p>
+          <div class="hero-distinction">
+            <div class="distinction-box">
+              <strong>① 通用非遗技艺介绍</strong>
+              来自调研报告 2.2.1 节，介绍地域、级别与传统工艺文化，不代表某一家商户的配方。
+            </div>
+            <div class="distinction-box">
+              <strong>② 某款商品包装资料</strong>
+              配料表、致敏原、营养成分表与生产信息以具体预包装实物标签为准，须经逐项核对。
+            </div>
+          </div>
+          <div class="hero-actions">
+            <button class="btn btn-primary" id="btnHeroWorkshop">进入工坊及销售者端 →</button>
+            <button class="btn" id="btnHeroConsumer">进入消费者端体验</button>
+          </div>
+        </div>
+        <div class="hero-gallery">
+          <div class="hero-photo-main">
+            <img src="assets/zhejiang-cake.jpg" alt="浙江传统糕点图册参考配图" />
+            <span class="photo-caption">糕点图册参考配图（非具体实物标签）</span>
+          </div>
+          <div class="hero-photo-stack">
+            <div class="hero-photo-sub">
+              <img src="assets/canal-box.jpg" alt="运河食盒文创参考配图" />
+              <span class="photo-caption">运河食盒 · 参考配图</span>
+            </div>
+            <div class="hero-photo-sub">
+              <img src="assets/shaoxing-wine.jpg" alt="鉴湖酒礼文创参考配图" />
+              <span class="photo-caption">鉴湖酒礼 · 参考配图</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 杭州定胜糕深度演示案例 -->
+      <div class="featured-case">
+        <div class="section-head">
+          <h2>首版深度演示案例：杭州定胜糕（预包装米面糕点）</h2>
+          <span class="badge badge-celadon">目录第 9 项 · 省级非遗 · 杭州市</span>
+        </div>
+        <div class="featured-grid">
+          <div class="featured-col">
+            <h3>通用技艺与文化简介 <span class="badge badge-neutral">通用档案</span></h3>
+            <p>
+              杭州传统蒸制米糕技艺，相传与南宋韩世忠抗金凯旋典故相连，以“一口定胜、万事必胜”为文化寓意。传统工艺以粳米粉、糯米粉过筛拌糖、夹入豆沙等馅料入木模蒸制而成，松软清甜，属浙北江南水乡单元代表食俗。
+            </p>
+            <p style="font-size:12.5px;color:#7c8781;margin-bottom:0;">
+              提示：此栏仅介绍通用非遗工艺，不含某具体商家配方或营养数值。
+            </p>
+          </div>
+          <div class="featured-col">
+            <h3>具体商品预包装演示 <span class="badge badge-amber">模拟示例数据</span></h3>
+            <p>
+              本原型以一份<strong>人工构造的「杭州定胜糕（红豆沙味）」模拟预包装标签</strong>走通两端联动：工坊端演示如何检出并更正每 100g 能量 1380 kJ 对应 NRV% 错标（18% → 16%）并确认生成商品卡；消费者端可直接阅读该卡，并按一块重量（如 50g）换算能量。
+            </p>
+            <p id="overviewCardStatus" style="font-size:12.5px;color:var(--celadon);font-weight:600;margin-bottom:0;"></p>
+          </div>
+        </div>
+        <div class="role-entry-bar">
+          <span style="font-size:13px;color:var(--ink-muted);">围绕同一款「杭州定胜糕」，选择角色进入对应工作流：</span>
+          <div class="toolbar">
+            <button class="btn btn-primary btn-sm" id="btnCaseToWorkshop">工坊端：加载定胜糕示例并核对</button>
+            <button class="btn btn-sm" id="btnCaseToConsumer">消费者端：查看定胜糕商品卡</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 22 项浙江非遗食品目录 -->
+      <div class="section-head">
+        <h2>浙江 22 项非遗食品公开目录</h2>
+        <p>来源：挑战杯 11.25 报告 2.2.1 节 · 共 <strong id="atlasCount">22</strong> 项（点击卡片查看通用简介与包装状态）</p>
+      </div>
+
+      <div class="atlas-controls">
+        <input
+          type="search"
+          id="atlasSearch"
+          class="search-input"
+          placeholder="搜索食品名、地区或工艺关键词（如：定胜糕、杭州、年糕、黄酒）..."
+        />
+        <div class="filter-pills" id="regionFilters">
+          <button class="pill active" data-region="ALL">全部地区</button>
+          <button class="pill" data-region="杭州市">杭州市</button>
+          <button class="pill" data-region="绍兴市">绍兴市</button>
+          <button class="pill" data-region="金华市">金华市</button>
+          <button class="pill" data-region="温州市">温州市</button>
+          <button class="pill" data-region="宁波市">宁波市</button>
+          <button class="pill" data-region="嘉兴市">嘉兴市</button>
+          <button class="pill" data-region="OTHER">其他地市</button>
+        </div>
+      </div>
+
+      <div class="food-grid" id="foodGrid"></div>
+
+      <!-- 底部角色入口导览 -->
+      <div class="role-split">
+        <div class="role-card">
+          <span class="badge badge-celadon" style="margin-bottom:8px;">面向生产与销售</span>
+          <h3>工坊及销售者入口</h3>
+          <ul>
+            <li>上传待印包装稿/实物标签照，或加载明确标出的「杭州定胜糕」模拟示例；</li>
+            <li>对照原图核对必填字段，按 GB 28050-2011 实际复算营养素 NRV%（示例：1380 kJ 对应 16%）；</li>
+            <li>人工复核确认后生成商品卡，并一键切换至消费者端预览阅读效果。</li>
+          </ul>
+          <button class="btn btn-primary" id="btnBottomWorkshop">前往工坊及销售者端 →</button>
+        </div>
+        <div class="role-card">
+          <span class="badge badge-amber" style="margin-bottom:8px;">面向购买前阅读</span>
+          <h3>消费者入口</h3>
+          <ul>
+            <li>查看工坊已人工确认的商品卡，清晰区分通用技艺与该商品包装信息；</li>
+            <li>读懂配料顺序与明确标示/可能含有的致敏提示，按一块重量换算能量与营养；</li>
+            <li>支持自己选图临时自查（配合手动录入与补拍提示），绝不改动工坊商品卡。</li>
+          </ul>
+          <button class="btn" id="btnBottomConsumer">前往消费者端 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图二：工坊及销售者端 ==================== -->
+    <section id="view-workshop" class="view-section">
+      <div class="workspace-header">
+        <div>
+          <h2>工坊及销售者 · 上架前包装核对与商品卡生成</h2>
+          <p>首版适用：预包装传统米面糕点 · GB 7718-2011 / GB 28050-2011 核心规则子集（人工复核后生成商品卡）</p>
+        </div>
+        <div class="toolbar">
+          <button class="btn btn-primary btn-sm" id="btnWsLoadSample">加载杭州定胜糕模拟示例</button>
+          <label class="btn btn-sm" for="wsFileInput">上传本机包装照片</label>
+          <input type="file" id="wsFileInput" accept="image/*" class="hidden" />
+          <button class="btn btn-sm" id="btnWsReset">清空</button>
+        </div>
+      </div>
+
+      <div id="wsSourceBanner" class="notice-bar">
+        <strong>请先选择资料来源：</strong>点击上方「加载杭州定胜糕模拟示例」体验完整核对流程，或点击「上传本机包装照片」对照您自己的包装图手动录入核对（上传新照片时不会自动套用示例数据）。
+      </div>
+
+      <div class="two-col">
+        <!-- 左栏：原图预览与拍照/版本条件 -->
+        <div>
+          <div class="panel">
+            <div class="panel-title">
+              <span>1. 包装原图对照区</span>
+              <span id="wsImgBadge" class="badge badge-neutral">未加载图片</span>
+            </div>
+            <div class="image-stage" id="wsImageStage">
+              <div class="empty-hint">
+                暂未选择包装图。<br />可加载「杭州定胜糕模拟示例」查看带标框示例标签，或上传本机照片对照核对。
+              </div>
+            </div>
+            <div style="margin-top:12px;">
+              <div style="font-size:12.5px;font-weight:600;color:var(--ink-muted);margin-bottom:6px;">
+                图面质量与边界自检（实时影响预审提示）：
+              </div>
+              <label class="checkbox-row" style="margin-bottom:5px;font-size:13px;">
+                <input type="checkbox" id="chkMissingPage" />
+                <span>照片缺页（如缺少背面营养成分表或侧面 SC 编号）</span>
+              </label>
+              <label class="checkbox-row" style="margin-bottom:5px;font-size:13px;">
+                <input type="checkbox" id="chkGlareBlur" />
+                <span>局部反光/模糊（存在低置信度数字，需先人工确认或重拍）</span>
+              </label>
+              <label class="checkbox-row" style="margin-bottom:0;font-size:13px;">
+                <input type="checkbox" id="chkPlan2025" />
+                <span>包材拟跨 2027-03-16 继续使用，或计划提前执行 2025 版新国标</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 2025 新国标提示（仅提示与转人工） -->
+          <div id="ws2025Box" class="notice-bar warn hidden">
+            <strong>2025 版新国标提示（转人工复核）：</strong>
+            GB 7718-2025 与 GB 28050-2025 将于 2027 年 3 月 16 日正式实施，过渡期内允许提前执行并公开。本首版暂只自动校验 2011 版核心规则，若采用新版请由人工额外复核：① 标示“保质期到期日”；② 营养成分表“1+6”新增饱和脂肪与糖，及表下“儿童青少年应避免过量摄入盐油糖”提示语；③ 八大类致敏物质在配料表中加粗/下划线或邻近提示。
+          </div>
+
+          <!-- 实时规则预审结果 -->
+          <div class="panel">
+            <div class="panel-title">
+              <span>3. 2011 版确定性规则预审结果</span>
+              <span id="wsRuleSummaryBadge" class="badge badge-neutral">待核对</span>
+            </div>
+            <div class="rule-list" id="wsRuleList">
+              <div class="empty-hint" style="padding:10px 0;">加载示例或填写字段后，此处实时展示 5 条核对结果与对应国标条款。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右栏：字段核对表单 + NRV% 实算 + 人工确认 -->
+        <div>
+          <div class="panel">
+            <div class="panel-title">
+              <span>2. 包装字段核对与编辑</span>
+              <span class="badge badge-amber">人工可改 · 实时复算</span>
+            </div>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="wsFoodName">食品名称（具体商品）</label>
+                <input type="text" id="wsFoodName" placeholder="例如：杭州定胜糕（红豆沙味）" />
+              </div>
+              <div class="form-field">
+                <label for="wsWorkshopName">工坊 / 销售主体名称</label>
+                <input type="text" id="wsWorkshopName" placeholder="填写实际工坊或标注模拟" />
+              </div>
+              <div class="form-field">
+                <label for="wsNetWeight">净含量与规格</label>
+                <input type="text" id="wsNetWeight" placeholder="例如：200g（50g × 4块）" />
+              </div>
+              <div class="form-field">
+                <label for="wsPieceWeight">单块参考重量（g，供消费者换算）</label>
+                <input type="number" id="wsPieceWeight" min="1" step="1" placeholder="例如：50" />
+              </div>
+              <div class="form-field">
+                <label for="wsScCode">食品生产许可证编号（SC + 14位）</label>
+                <input type="text" id="wsScCode" placeholder="例如：SC12433010200018" />
+              </div>
+              <div class="form-field">
+                <label for="wsStdCode">产品标准代号</label>
+                <input type="text" id="wsStdCode" placeholder="例如：GB/T 20977" />
+              </div>
+              <div class="form-field">
+                <label for="wsDateMode">生产日期标示方式</label>
+                <select id="wsDateMode">
+                  <option value="see_pack">另处标示（写明“见包装物某部位”）</option>
+                  <option value="printed">当前版面已直接印制具体日期</option>
+                  <option value="missing">未标示且无位置指引</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="wsDateGuide">日期标示/指引原文</label>
+                <input type="text" id="wsDateGuide" placeholder="例如：生产日期见包装封口处" />
+              </div>
+              <div class="form-field">
+                <label for="wsShelfLife">保质期</label>
+                <input type="text" id="wsShelfLife" placeholder="例如：30天" />
+              </div>
+              <div class="form-field">
+                <label for="wsStorage">贮存条件</label>
+                <input type="text" id="wsStorage" placeholder="例如：阴凉干燥处保存" />
+              </div>
+              <div class="form-field full">
+                <label for="wsProducer">生产者/经销者名称、地址与联系方式</label>
+                <input type="text" id="wsProducer" placeholder="按实际包装标签核对填入" />
+              </div>
+              <div class="form-field full">
+                <label for="wsIngredients">配料表（按标签顺序填写，用于展示与前 3 位提取）</label>
+                <textarea id="wsIngredients" rows="2" placeholder="例如：粳米粉、糯米粉、白砂糖、红豆沙..."></textarea>
+              </div>
+              <div class="form-field">
+                <label for="wsAllergenExplicit">明确标示含有的致敏信息</label>
+                <input type="text" id="wsAllergenExplicit" placeholder="例如：含麸质谷物（小麦粉）" />
+              </div>
+              <div class="form-field">
+                <label for="wsAllergenMay">预防性“可能含有”致敏提示</label>
+                <input type="text" id="wsAllergenMay" placeholder="例如：可能含有微量花生、芝麻" />
+              </div>
+            </div>
+
+            <!-- GB 28050-2011 营养成分表复算 -->
+            <div style="margin-top:16px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+                <strong style="font-size:14px;">营养成分表复算（GB 28050-2011 · 每 100g）</strong>
+                <span style="font-size:12px;color:var(--ink-light);">NRV 基准：能量 8400kJ / 蛋白 60g / 脂肪 60g / 碳水 300g / 钠 2000mg</span>
+              </div>
+              <div style="overflow-x:auto;">
+                <table class="nutri-table" id="wsNutriTable">
+                  <thead>
+                    <tr>
+                      <th>项目</th>
+                      <th>每100g含量</th>
+                      <th>标签标示 NRV%</th>
+                      <th>系统复算</th>
+                      <th>核对结果与操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr id="row-energy">
+                      <td><strong>能量</strong> (kJ)</td>
+                      <td><input type="number" id="nEnergy" step="1" placeholder="1380" /></td>
+                      <td><input type="number" id="nEnergyLabel" step="1" placeholder="18" /> %</td>
+                      <td id="calc-energy">—</td>
+                      <td id="status-energy">—</td>
+                    </tr>
+                    <tr id="row-protein">
+                      <td><strong>蛋白质</strong> (g)</td>
+                      <td><input type="number" id="nProtein" step="0.1" placeholder="5.2" /></td>
+                      <td><input type="number" id="nProteinLabel" step="1" placeholder="9" /> %</td>
+                      <td id="calc-protein">—</td>
+                      <td id="status-protein">—</td>
+                    </tr>
+                    <tr id="row-fat">
+                      <td><strong>脂肪</strong> (g)</td>
+                      <td><input type="number" id="nFat" step="0.1" placeholder="3.6" /></td>
+                      <td><input type="number" id="nFatLabel" step="1" placeholder="6" /> %</td>
+                      <td id="calc-fat">—</td>
+                      <td id="status-fat">—</td>
+                    </tr>
+                    <tr id="row-carb">
+                      <td><strong>碳水化合物</strong> (g)</td>
+                      <td><input type="number" id="nCarb" step="0.1" placeholder="68.5" /></td>
+                      <td><input type="number" id="nCarbLabel" step="1" placeholder="23" /> %</td>
+                      <td id="calc-carb">—</td>
+                      <td id="status-carb">—</td>
+                    </tr>
+                    <tr id="row-sodium">
+                      <td><strong>钠</strong> (mg)</td>
+                      <td><input type="number" id="nSodium" step="1" placeholder="125" /></td>
+                      <td><input type="number" id="nSodiumLabel" step="1" placeholder="6" /> %</td>
+                      <td id="calc-sodium">—</td>
+                      <td id="status-sodium">—</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- 人工确认与生成商品卡 -->
+            <div class="confirm-box">
+              <div style="font-size:12.5px;color:#275240;margin-bottom:8px;">
+                <strong>图面不可见信息提醒：</strong>配料是否按实际投料量降序排列、营养实测值与产品一致性、添加剂限量均无法仅凭图片判定，须工坊对照投料单与检测报告人工把关。
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="chkHumanConfirm" />
+                <span>我已对照包装原图完成人工复核（含低置信数字与 NRV% 更正），知悉本预审仅作上架前参考，不替代法定检验或监管合规结论。</span>
+              </label>
+              <div class="toolbar">
+                <button class="btn btn-primary" id="btnGenerateCard" disabled>人工确认并生成商品卡</button>
+                <button class="btn" id="btnDownloadReport" disabled>下载预审参考记录（HTML）</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 已生成商品卡反馈区 -->
+          <div id="wsGeneratedNotice" class="notice-bar ok hidden">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <div>
+                <strong>商品卡已生成并同步至消费者端！</strong>
+                <div id="wsGeneratedMeta" style="font-size:12.5px;margin-top:2px;"></div>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btnSwitchToConsumerCard">切换到消费者端阅读这张卡 →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图三：消费者端 ==================== -->
+    <section id="view-consumer" class="view-section">
+      <div class="workspace-header">
+        <div>
+          <h2>消费者 · 买前看懂非遗食品</h2>
+          <p>看懂配料顺序、明确区分致敏提示，并按您吃的一块重量即时换算能量与核心营养</p>
+        </div>
+        <div class="sub-tabs" style="margin-bottom:0;">
+          <button class="sub-tab active" data-csub="card" id="csub-card">查看已确认商品卡</button>
+          <button class="sub-tab" data-csub="self" id="csub-self">自己选图自查（独立查看）</button>
+        </div>
+      </div>
+
+      <!-- 消费者子视图 A：查看工坊已确认商品卡 -->
+      <div id="consumer-panel-card">
+        <div id="consumerCardTopNotice" class="notice-bar"></div>
+        <div class="product-card-view" id="consumerProductCard"></div>
+      </div>
+
+      <!-- 消费者子视图 B：自己选图独立自查 -->
+      <div id="consumer-panel-self" class="hidden">
+        <div class="notice-bar warn">
+          <strong>数据隔离说明：</strong>您在下方上传的图片、手动填写的配料与营养数据<strong>仅在本次页面临时查看</strong>，不会修改或覆盖任何工坊已确认商品卡；上传新照片时不会自动套用任何示例资料。
+        </div>
+
+        <div class="two-col">
+          <!-- 左：选图、补拍提示与手动输入 -->
+          <div class="panel">
+            <div class="panel-title">
+              <span>1. 选图与手动核对录入</span>
+              <div class="toolbar">
+                <label class="btn btn-primary btn-sm" for="cSelfFileInput">选图/拍照</label>
+                <input type="file" id="cSelfFileInput" accept="image/*" class="hidden" />
+                <button class="btn btn-sm" id="btnCSelfSample">加载自查示例</button>
+                <button class="btn btn-sm" id="btnCSelfClear">清空</button>
+              </div>
+            </div>
+
+            <div class="image-stage" id="cSelfImageStage" style="min-height:170px;margin-bottom:12px;">
+              <div class="empty-hint">
+                可上传您手头包装照片对照录入，或点击「加载自查示例（模拟数据）」体验。
+              </div>
+            </div>
+
+            <div id="cSelfRetakeBox" class="notice-bar hidden" style="margin-bottom:12px;"></div>
+
+            <div style="margin-bottom:12px;">
+              <div style="font-size:12.5px;font-weight:600;color:var(--ink-muted);margin-bottom:5px;">
+                照片情况检查（勾选后显示补拍或核对提示）：
+              </div>
+              <label class="checkbox-row" style="margin-bottom:4px;font-size:13px;">
+                <input type="checkbox" id="cChkNoBack" />
+                <span>照片未拍到背面营养成分表或配料表</span>
+              </label>
+              <label class="checkbox-row" style="margin-bottom:4px;font-size:13px;">
+                <input type="checkbox" id="cChkBlur" />
+                <span>局部反光或字迹模糊看不清数字</span>
+              </label>
+              <label class="checkbox-row" style="margin-bottom:0;font-size:13px;">
+                <input type="checkbox" id="cChkDateOther" />
+                <span>生产日期标在封口/喷码处，不在配料表这一面</span>
+              </label>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field full">
+                <label for="cTitle">商品名称（自填）</label>
+                <input type="text" id="cTitle" placeholder="例如：手头这盒传统糕点" />
+              </div>
+              <div class="form-field full">
+                <label for="cIngredients">配料表文字（按包装顺序填入）</label>
+                <textarea id="cIngredients" rows="2" placeholder="例如：糯米粉、白砂糖、红豆沙、小麦粉..."></textarea>
+              </div>
+              <div class="form-field">
+                <label for="cAllergenExp">标签明确标示含有的致敏原</label>
+                <input type="text" id="cAllergenExp" placeholder="如：小麦粉、花生" />
+              </div>
+              <div class="form-field">
+                <label for="cAllergenMay">标签提示“可能含有”</label>
+                <input type="text" id="cAllergenMay" placeholder="如：可能含有芝麻、大豆" />
+              </div>
+              <div class="form-field">
+                <label for="cEnergy">每 100g 能量（kJ）</label>
+                <input type="number" id="cEnergy" step="1" placeholder="例如：1420" />
+              </div>
+              <div class="form-field">
+                <label for="cPieceWeight">一块重量（g）</label>
+                <input type="number" id="cPieceWeight" min="1" step="1" placeholder="例如：45" />
+              </div>
+              <div class="form-field">
+                <label for="cProtein">每 100g 蛋白质（g）</label>
+                <input type="number" id="cProtein" step="0.1" placeholder="例如：4.8" />
+              </div>
+              <div class="form-field">
+                <label for="cFat">每 100g 脂肪（g）</label>
+                <input type="number" id="cFat" step="0.1" placeholder="例如：4.2" />
+              </div>
+              <div class="form-field">
+                <label for="cCarb">每 100g 碳水化合物（g）</label>
+                <input type="number" id="cCarb" step="0.1" placeholder="例如：69.8" />
+              </div>
+              <div class="form-field">
+                <label for="cSodium">每 100g 钠（mg）</label>
+                <input type="number" id="cSodium" step="1" placeholder="例如：95" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 右：临时解读结果（不改动工坊卡） -->
+          <div class="panel" id="cSelfResultPanel">
+            <div class="panel-title">
+              <span>2. 本次临时解读结果</span>
+              <span class="badge badge-neutral">仅本次查看 · 不影响工坊卡</span>
+            </div>
+            <div id="cSelfResultBody">
+              <div class="empty-hint">
+                请先在左侧选择照片并手动填入配料与每 100g 营养数值，或点击「加载自查示例」查看演示效果。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer-note">
+      食安护航 · 校赛本地网页框架（离线可双击运行）｜通用目录参考团队挑战杯 11.25 报告 2.2.1 节；示例产品与模拟字段均已明确标注，所有预审结果仅供上架前与买前参考，不替代法定检验或监管结论。
+    </footer>
+  </main>
+
+  <!-- 22 项非遗食品详情弹窗 -->
+  <div class="modal-backdrop" id="foodModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div id="modalBadges" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;"></div>
+          <h3 id="modalTitle">食品名称</h3>
+        </div>
+        <button class="close-btn" id="btnCloseModal" aria-label="关闭">×</button>
+      </div>
+      <div style="background:var(--surface-tint);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px;">
+        <div style="font-size:12px;font-weight:600;color:var(--celadon);margin-bottom:4px;">通用非遗技艺与文化简介（挑战杯调研档案）</div>
+        <p id="modalCraft" style="margin:0;font-size:14px;color:var(--ink);"></p>
+      </div>
+      <div style="background:var(--amber-soft);border:1px solid #ead3a8;border-radius:8px;padding:12px;margin-bottom:14px;">
+        <div style="font-size:12px;font-weight:600;color:var(--amber);margin-bottom:4px;">具体商品包装资料状态</div>
+        <p id="modalPackNote" style="margin:0;font-size:13.5px;color:#6f420d;"></p>
+      </div>
+      <div class="toolbar" id="modalActions"></div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
