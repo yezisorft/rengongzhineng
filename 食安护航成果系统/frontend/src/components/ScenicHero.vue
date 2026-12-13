@@ -6,69 +6,54 @@
         :fetchpriority="i ? 'low':'high'" :class="{ active:i === current }" alt="" draggable="false">
       <div class="air"></div>
       <div class="drift">
-        <svg v-for="i in 7" :key="i" :style="{'--i':i}" viewBox="0 0 40 20">
+        <svg v-for="i in 6" :key="i" :style="{'--i':i}" viewBox="0 0 40 20">
           <path d="M1 18Q10 -3 39 2Q26 22 1 18" fill="currentColor"/>
-          <path d="M0 19Q14 9 33 5" stroke="#fff3ac" opacity=".8" fill="none"/>
         </svg>
       </div>
     </div>
     <div class="frame">
       <div class="headline">
-        <div class="eyebrow">
-          <svg width="32" height="21" viewBox="0 0 32 21" fill="currentColor" aria-hidden="true">
-            <path d="M0 18Q14 19 27 4" stroke="currentColor" stroke-width="1.25" fill="none"/>
-            <path d="M9 16Q2 14 4 6Q10 9 9 16 M15 13Q10 7 15 2Q18 8 15 13 M21 10Q22 1 32 1Q29 8 21 10M15 15Q23 11 29 15Q24 20 15 15 M5 18Q11 15 17 19Q12 22 5 18"/>
-          </svg>
-          浙江非遗食品助农服务平台
-        </div>
-        <h1>
-          <span>寻味浙江<i aria-hidden="true">食安</i></span>
-          <span>守护每一口</span>
-        </h1>
+        <h1><span>寻味浙江</span><span>守护每一口</span></h1>
         <p>工坊上架前核对食品标签，<br class="small-break">消费者选购时读懂配料与营养。</p>
         <div class="hero-actions">
-          <a class="check" href="/label/index.html?view=workshop">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3M8 21H5q-2 0-2-2v-3M8 12l3 3 5-6"/>
-            </svg>
-            工坊标签核对
-          </a>
-          <a class="read" href="/label/index.html?view=consumer">查看商品卡<el-icon><Right/></el-icon></a>
+          <a class="primary" href="/label/index.html?view=workshop">工坊标签核对</a>
+          <a class="ghost" href="/label/index.html?view=consumer">查看商品卡</a>
         </div>
       </div>
-      <div class="hero-controls">
-        <div class="paging" @mouseenter="rest=true" @mouseleave="rest=false">
-          <button class="arrow" type="button" aria-label="上一幅" @click="move(-1)"><el-icon><ArrowLeft /></el-icon></button>
-          <span class="index" aria-live="off">0{{ current+1 }}</span>
-          <div class="segments" role="group" aria-label="选择画卷">
-            <button v-for="(place,i) in scenes" :key="place.key" :aria-label="place.caption" type="button"
-              :aria-pressed="i===current" @click="select(i)"><span><i v-if="current===i" :key="generation"></i></span></button>
-          </div>
-          <span class="total">03</span>
-          <button class="arrow" type="button" aria-label="下一幅" @click="move(1)"><el-icon><ArrowRight /></el-icon></button>
-          <button type="button" class="play" :aria-label="play ? '暂停轮播' : '自动轮播'" @click="play=!play">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <path v-if="play" d="M4 3h2.5v10H4zm5.5 0H12v10H9.5z"/><path v-else d="M4 2l9 6-9 6z"/>
-            </svg>
+      <div class="scenes" @pointerenter="pauseOnHover" @pointerleave="rest=false">
+        <div class="places" role="group" aria-label="选择画卷">
+          <button v-for="(place,i) in scenes" :key="place.key" type="button" :aria-pressed="i===current"
+            :aria-label="place.city + place.craft" @click="select(i)">
+            {{ place.city }}<span class="line"><i v-if="current===i" :key="generation"></i></span>
           </button>
         </div>
-        <router-link class="where" :to="'/ich-foods?food='+scene.id" :aria-label="'查看'+scene.caption+'的技艺档案'"
-          @mouseenter="rest=true" @mouseleave="rest=false">
-          <el-icon><Location/></el-icon>
-          <Transition name="place" mode="out-in"><strong :key="scene.key">{{ scene.caption }}</strong></Transition>
-          <el-icon><TopRight/></el-icon>
-        </router-link>
+        <button type="button" class="play" :aria-label="play ? '暂停轮播' : '继续轮播'" @click="togglePlay">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path v-if="play" d="M4 3h2.4v10H4zm5.6 0H12v10H9.6z"/><path v-else d="M4.5 2.5l8.5 5.5-8.5 5.5z"/>
+          </svg>
+        </button>
       </div>
+      <!-- 切换画卷时只替换题款内容，保留链接的键盘焦点。 -->
+      <router-link class="inscription" :to="'/ich-foods?food='+scene.id"
+        :aria-label="'查看' + scene.city + scene.craft + '的技艺档案'" @pointerenter="pauseOnHover" @pointerleave="rest=false">
+        <Transition name="inscribe" mode="out-in">
+          <span class="inscription-text" :key="scene.key">
+            <span class="craft">{{ scene.craft }}</span>
+            <span class="sign"><span class="city">{{ scene.city }}</span><i class="stamp" aria-hidden="true">{{ scene.stamp }}</i></span>
+          </span>
+        </Transition>
+      </router-link>
     </div>
   </section>
 </template>
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+// 三幅画卷对应三项技艺档案。题款上的印文取自技艺本身：茶、酒、鲞。
 const scenes = [
-  { key:'river', caption:'杭州 · 西湖龙井', id:1 },
-  { key:'canal', caption:'绍兴 · 黄酒酿制', id:2 },
-  { key:'sea', caption:'舟山 · 岱山鱼鲞', id:19 }
+  { key:'river', city:'杭州', craft:'西湖龙井', stamp:'茶', id:1 },
+  { key:'canal', city:'绍兴', craft:'黄酒酿制', stamp:'酒', id:2 },
+  { key:'sea', city:'舟山', craft:'岱山鱼鲞', stamp:'鲞', id:19 }
 ]
 const root = ref(null), current = ref(0), generation = ref(0)
 const scene = computed(() => scenes[current.value])
@@ -76,6 +61,14 @@ const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 const play = ref(!reduced.matches)
 const inFrame = ref(false), visible = ref(!document.hidden), rest = ref(false)
 const running = computed(() => play.value && visible.value && inFrame.value && !rest.value)
+function pauseOnHover(event) {
+  // 触屏点按会合成鼠标悬停，但通常不会同时触发鼠标离开。
+  if (event.pointerType === 'mouse') rest.value = true
+}
+function togglePlay() {
+  play.value = !play.value
+  if (play.value) rest.value = false
+}
 const period = 12500
 let timer = 0, started = 0, remaining = period, observer, startX, startY
 function schedule() {
@@ -120,117 +113,105 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.landscape{position:relative;background:#f7efdb;isolation:isolate;--tint:#fbf6e9;--tone:#0e493c;--frond:#768739;overflow:hidden}
-.landscape.canal{--tone:#593c26;--tint:#fff2dc;--frond:#c37319}
-.landscape.sea{--tone:#153f52;--tint:#fbf4e7;--frond:#fff}
+.landscape{position:relative;background:#f7efdb;isolation:isolate;--tint:#f9f4e8;--tone:#123f35;--frond:#768739;overflow:hidden}
+.landscape.canal{--tone:#4d3522;--tint:#fcf1df;--frond:#c37319}
+.landscape.sea{--tone:#143b4b;--tint:#faf4e8;--frond:#fff}
 .paint,.paint img,.air,.drift{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .paint{z-index:-1}
-.paint img{object-fit:cover;object-position:65% 49%;opacity:0;transition:opacity .48s .55s;user-select:none}
-.paint img.active{z-index:1;opacity:1;transition:opacity .95s ease}
-.air{z-index:2;background:linear-gradient(90deg,var(--tint) -6%,color-mix(in srgb,var(--tint) 87%,transparent) 18%,color-mix(in srgb,var(--tint) 64%,transparent) 34%,transparent 54%);transition:background .6s}
+/* 交叉淡入，当前画面缓慢推近；离场画面保持原位淡出，避免跳动。 */
+.paint img{object-fit:cover;object-position:65% 49%;opacity:0;transform:scale(1.06);user-select:none;transition:opacity 1.3s var(--ease-out),transform 0s 1.3s}
+.paint img.active{z-index:1;opacity:1;transform:scale(1);transition:opacity 1.3s var(--ease-out),transform 14s cubic-bezier(.3,.1,.4,1)}
+.air{z-index:2;background:linear-gradient(90deg,var(--tint) -6%,color-mix(in srgb,var(--tint) 88%,transparent) 20%,color-mix(in srgb,var(--tint) 60%,transparent) 36%,transparent 56%);transition:background .8s}
 .drift{z-index:3}
-.drift svg{position:absolute;width:calc(7px + var(--i) * 1.7px);top:0;left:calc(44% + var(--i) * 8%);opacity:0;color:var(--frond);animation:fall calc(13s + var(--i) * 1.1s) linear calc(-2.8s * var(--i)) infinite}
-.drift svg:nth-child(even){filter:blur(1px)}
+.drift svg{position:absolute;width:calc(7px + var(--i) * 1.6px);top:0;left:calc(46% + var(--i) * 8%);opacity:0;color:var(--frond);animation:fall calc(14s + var(--i) * 1.2s) linear calc(-2.9s * var(--i)) infinite}
 .sea .drift svg{width:4px}
 @keyframes fall{
   0%{transform:translate(32px,-20px) rotate(43deg)}
-  12%{opacity:.58}
+  12%{opacity:.5}
   38%{transform:translate(-8vw,18vh) rotate(140deg)}
-  64%{opacity:.62;transform:translate(-5vw,330px) rotate(280deg)}
+  64%{opacity:.5;transform:translate(-5vw,330px) rotate(280deg)}
   85%,100%{opacity:0;transform:translate(-13vw,540px) rotate(390deg)}
 }
-.frame{width:var(--page-width);position:relative;margin:auto;min-height:clamp(548px,40vw,680px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:44px 0 102px;color:var(--tone);transition:color .75s}
-.headline{width:fit-content;position:relative}
-.eyebrow{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;letter-spacing:.17em;line-height:1.45}
-h1{font:900 clamp(66px,5.48vw,88px)/1.17 var(--font-serif);margin:19px 0 17px;letter-spacing:.048em}
-h1 span{display:flex;align-items:center}
-h1 i{font:700 .235em/1 var(--font-serif);display:inline-grid;place-items:center;letter-spacing:.12em;writing-mode:vertical-rl;border:1px solid #b74229;box-shadow:inset 0 0 0 1.7px #ffe5c2;border-radius:5px 4px 6px 3px;padding:.32em .24em .22em;background:#bc4931;color:#fff6e5;margin-left:.65em;transform:rotate(4deg);align-self:center}
-.headline p{font-size:16px;line-height:1.8;color:#42564b;letter-spacing:.035em}
+.frame{width:var(--page-width);position:relative;margin:auto;min-height:clamp(560px,41vw,700px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:40px 0 104px;color:var(--tone);transition:color .8s}
+.headline{position:relative}
+h1{font:700 clamp(62px,5.3vw,86px)/1.2 var(--font-serif);letter-spacing:.06em;margin:0 0 22px}
+h1 span{display:block}
+.headline p{font-size:17px;line-height:1.9;color:color-mix(in srgb,var(--tone) 78%,#555);letter-spacing:.06em}
 .small-break{display:none}
-.hero-actions,.hero-controls,.hero-actions a,.paging,.where,.paging button{display:flex;align-items:center}
-.hero-actions{gap:16px;margin-top:29px}
-.hero-actions a{justify-content:center;gap:10px;height:50px;padding:0 26px;border:1px solid var(--tone);border-radius:30px;font-size:16px;font-weight:600;letter-spacing:.02em;transition:transform .35s var(--ease-out),box-shadow .4s,background .3s,border-color .5s}
-.hero-actions .check{background:var(--tone);color:white;box-shadow:0 6px 16px #214b361a}
-.hero-actions .read{background:#fffcf393}
-.read i,.where i:last-child{transition:transform .36s var(--ease-out)}
-.read i{font-size:19px}
-.hero-actions a:hover{transform:translateY(-3px);box-shadow:0 8px 17px #0c372922}
-.hero-actions .read:hover{background:#fffaf0}
-.read:hover i{transform:translateX(4px)}
-.hero-actions a:active{transform:translateY(0)}
-.hero-controls{width:100%;justify-content:space-between;margin-top:clamp(28px,2.7vw,45px)}
-.paging{gap:12px;font:600 15px/1.4 Georgia,serif;font-variant-numeric:tabular-nums}
-.paging button{border:0;background:none;color:inherit;justify-content:center;cursor:pointer}
-.paging .arrow{height:32px;width:32px;border:1px solid #284f444a;font-size:13px;border-radius:50%;transition:background .25s,color .25s}
-.arrow:hover{color:var(--paper);background:var(--tone)}
-.index{margin-left:3px}.total{margin-right:3px;opacity:.6;font-size:14px}
-.segments{display:flex;gap:4px}
-.segments button{height:32px;width:25px;transition:width .46s var(--ease-out)}
-.segments button[aria-pressed=true]{width:52px}
-.segments span{overflow:hidden;position:relative;width:100%;height:2px;background:#244b3a36;border-radius:2px}
-.segments button:hover span{background:#28533b94}
-.segments i{position:absolute;inset:0;background:var(--tone);transform-origin:left center;animation:progress 12.5s linear both}
-.paging .play{width:26px;height:32px;opacity:.7}
-.paging .play:hover{opacity:1}
-.paused .drift svg,.paused .segments i{animation-play-state:paused}
-.paused .segments button[aria-pressed=true] span{background:#28533b7a}
-.where{gap:8px;background:#0d352db5;color:#fffced;padding:10px 17px;border-radius:40px;font-size:14px;letter-spacing:.055em;backdrop-filter:blur(12px);border:1px solid #ffffff50;transition:background .35s,transform .35s var(--ease-out)}
-.where strong{font-weight:500;min-width:7.5em;text-align:center}
-.where i{font-size:17px}
-.where:hover{background:#10392fee;transform:translateY(-2px)}
-.where:hover i:last-child{transform:translate(2px,-2px)}
-.place-enter-active,.place-leave-active{transition:opacity .22s,transform .28s var(--ease-out)}
-.place-enter-from{opacity:0;transform:translateY(5px)}
-.place-leave-to{opacity:0;transform:translateY(-5px)}
+.hero-actions{display:flex;gap:14px;margin-top:36px}
+.hero-actions a{display:inline-flex;align-items:center;justify-content:center;height:50px;padding:0 30px;border:1px solid var(--tone);border-radius:var(--radius);font-size:16px;letter-spacing:.14em;transition:background-color .35s,color .35s,border-color .8s}
+.hero-actions .primary{background:var(--tone);color:#fbf7ee}
+.hero-actions .primary:hover{background:color-mix(in srgb,var(--tone) 86%,#000)}
+.hero-actions .ghost{background:color-mix(in srgb,var(--tint) 55%,transparent)}
+.hero-actions .ghost:hover{background:var(--tone);color:#fbf7ee}
+
+.scenes{position:absolute;left:0;bottom:44px;display:flex;align-items:center;gap:30px}
+.places{display:flex;gap:30px}
+.places button,.play{border:0;background:none;color:inherit;cursor:pointer;font:inherit}
+.places button{position:relative;padding:8px 0 12px;font-size:15px;letter-spacing:.32em;opacity:.5;transition:opacity .4s}
+.places button:hover,.places button[aria-pressed=true]{opacity:1}
+.line{position:absolute;left:0;right:.32em;bottom:0;height:1px;background:color-mix(in srgb,currentColor 22%,transparent);overflow:hidden}
+.line i{position:absolute;inset:0;background:currentColor;transform-origin:left center;animation:progress 12.5s linear both}
+.play{display:grid;place-items:center;width:28px;height:28px;opacity:.55;transition:opacity .3s}
+.play:hover{opacity:1}
+.paused .drift svg,.paused .line i{animation-play-state:paused}
 @keyframes progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@keyframes unroll{from{opacity:0;transform:translateY(17px)}to{opacity:1;transform:none}}
-@keyframes stamp{from{opacity:0;transform:scale(1.65) rotate(12deg)}to{opacity:1;transform:rotate(4deg)}}
+
+/* 题款：落在画面留白处，竖排技艺名与城市，下钤小印，点按进入技艺档案。 */
+.inscription{position:absolute;left:43.5%;top:clamp(56px,6vw,92px);color:var(--tone);text-shadow:0 0 14px var(--tint),0 0 4px var(--tint)}
+.inscription-text{display:flex;flex-direction:row-reverse;align-items:flex-start;gap:12px}
+.craft{writing-mode:vertical-rl;font:400 clamp(26px,2.2vw,34px)/1.1 var(--font-kai);letter-spacing:.34em}
+.sign{display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:2.6em}
+.city{writing-mode:vertical-rl;font:400 17px/1 var(--font-kai);letter-spacing:.5em}
+.stamp{display:grid;place-items:center;width:27px;height:27px;font:700 15px/1 var(--font-serif);font-style:normal;color:#fdf1e3;background:var(--seal);border-radius:3px 2px 3px 2px;box-shadow:inset 0 0 0 2px #fdf1e33a;text-shadow:none;transition:transform .6s var(--ease-soft)}
+.inscription:hover .stamp{transform:rotate(-8deg) scale(1.08)}
+.inscription:hover .craft{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.4em}
+.inscribe-enter-active{transition:opacity 1s .45s var(--ease-out),transform 1.2s .45s var(--ease-soft)}
+.inscribe-leave-active{transition:opacity .4s var(--ease-out)}
+.inscribe-enter-from{opacity:0;transform:translateY(-14px)}
+.inscribe-leave-to{opacity:0}
+
+@keyframes unroll{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:no-preference){
- .eyebrow,h1 span,.headline p,.hero-actions,.hero-controls{animation:unroll .74s var(--ease-out) backwards}
- h1 span{animation-delay:.07s}h1 span+span{animation-delay:.15s}
- h1 i{animation:stamp .45s .56s var(--ease-out) backwards}
- .headline p{animation-delay:.21s}.hero-actions{animation-delay:.28s}.hero-controls{animation-delay:.34s}
+ h1 span,.headline p,.hero-actions,.scenes{animation:unroll .9s var(--ease-soft) backwards}
+ h1 span+span{animation-delay:.08s}
+ .headline p{animation-delay:.18s}.hero-actions{animation-delay:.26s}.scenes{animation-delay:.34s}
 }
-@media(prefers-reduced-motion:reduce){.drift{display:none}.segments button[aria-pressed=true] span{background:var(--tone)}}
-@media(min-width:1800px){.paint img{object-position:50% 41%}.air{background:linear-gradient(90deg,#fbf6e9e0 15%,#fbf6e98c 38%,transparent 61%)}}
+@media(prefers-reduced-motion:reduce){.drift{display:none}.paint img,.paint img.active{transform:none}.line i{animation:none;transform:none}}
+@media(min-width:1600px){.inscription{left:47%}}
+@media(min-width:1800px){.paint img{object-position:50% 41%}.air{background:linear-gradient(90deg,#f9f4e8e0 15%,#f9f4e88c 38%,transparent 61%)}}
 @media(max-width:1200px){
- .paint img{object-position:61% 50%}.air{background:linear-gradient(90deg,#fbf6e9f2 2%,#fbf6e9bd 32%,transparent 61%)}
- h1{font-size:clamp(54px,6vw,67px)}.headline p{font-size:15px}.frame{min-height:512px;padding:44px 0 96px}
+ .paint img{object-position:61% 50%}.air{background:linear-gradient(90deg,var(--tint) 2%,color-mix(in srgb,var(--tint) 74%,transparent) 32%,transparent 61%)}
+ h1{font-size:clamp(52px,5.8vw,66px)}.headline p{font-size:16px}.frame{min-height:540px}
 }
 @media(max-width:1000px){
- .small-break{display:inline}.headline p{line-height:1.6}
- .frame{padding:38px 0 81px;min-height:486px}.hero-actions{gap:12px;margin-top:22px}
- .hero-actions a{padding:0 20px;font-size:15px;height:46px}.eyebrow{font-size:13px}
- .paint img{object-position:64% 50%}.air{background:linear-gradient(90deg,#fbf6e9f9 0%,#fbf6e9c9 32%,#fbf6e960 50%,transparent 70%)}
+ .small-break{display:inline}.headline p{line-height:1.75}
+ .frame{min-height:500px;padding-bottom:96px}.hero-actions{gap:12px;margin-top:28px}
+ .hero-actions a{padding:0 22px;font-size:15px;height:46px;letter-spacing:.1em}
+ .paint img{object-position:64% 50%}.air{background:linear-gradient(90deg,var(--tint) 0%,color-mix(in srgb,var(--tint) 80%,transparent) 32%,color-mix(in srgb,var(--tint) 40%,transparent) 50%,transparent 70%)}
+ .inscription{left:auto;right:2%}
 }
 @media(max-width:760px){
- .frame{min-height:0;padding:32px 0 0;display:block}
- .headline{text-align:center;margin:auto}
- .eyebrow,h1 span,.hero-actions{justify-content:center}
- .eyebrow{font-size:12px;letter-spacing:.13em;gap:7px}.eyebrow svg{width:25px}
- h1{margin:10px 0 12px;font-size:clamp(40px,9.4vw,55px);line-height:1.16}
- h1 i{font-size:.28em}
- .headline p{font-size:14px;line-height:1.65;max-width:350px;text-wrap:balance;letter-spacing:0}
- .small-break{display:inline}
- .hero-actions{margin:18px 0 0;gap:10px}
- .hero-actions a{height:43px;font-size:14px;padding:0 18px;gap:6px}
- .hero-actions svg,.hero-actions i{width:16px;font-size:16px}
- .paint{background:linear-gradient(170deg,#fbf8f0,#faebd3)}
- .paint img{height:clamp(280px,64vw,385px);top:auto;object-position:85% 48%;mask-image:linear-gradient(0deg,#000 65%,transparent)}
- .air{background:linear-gradient(0deg,#0a251daf 0%,transparent 19%);top:auto;height:100%}
- .hero-controls{margin-top:clamp(157px,36vw,245px);padding-bottom:49px;color:white;gap:9px}
- .where{font-size:12px;padding:8px 10px;gap:4px;letter-spacing:0}
- .where i{font-size:14px}
- .paging{gap:6px;order:2;padding:2px 4px;background:#062e257d;backdrop-filter:blur(6px);border-radius:30px}.paging .arrow{width:29px;height:29px;background:#112e26a3;border-color:#fff8}
- .paging .segments{display:none}.paging .total{opacity:.9;margin-right:0;font-weight:400;font-size:13px}
- .paging .index,.paging .total{line-height:1}.paging .total:before{content:"/";margin-right:7px}
- .paging .index{margin-left:1px}
- .paging .play{opacity:1;width:20px}
- .drift{top:37%}
+ .frame{min-height:0;padding:28px 0 0;display:block}
+ h1{margin:0 0 12px;font-size:clamp(40px,10.6vw,56px);line-height:1.2}
+ .headline p{font-size:14px;line-height:1.75;letter-spacing:.04em}
+ .hero-actions{margin-top:20px;gap:10px}
+ .hero-actions a{height:44px;font-size:14px;padding:0 20px;letter-spacing:.08em}
+ .paint{background:linear-gradient(170deg,#fbf8f0,#f6ead3)}
+ .paint img{height:clamp(300px,76vw,410px);top:auto;object-position:84% 48%;-webkit-mask-image:linear-gradient(0deg,#000 68%,transparent);mask-image:linear-gradient(0deg,#000 68%,transparent)}
+ .air{background:linear-gradient(0deg,#0a251d9e 0%,transparent 22%);top:auto;height:100%}
+ .scenes{position:relative;left:auto;bottom:auto;margin-top:clamp(214px,58vw,320px);padding-bottom:22px;color:#fff;gap:20px}
+ .places{gap:22px}
+ .places button{font-size:14px;opacity:.72}
+ .inscription{left:auto;right:2px;top:30px}
+ .inscription-text{gap:8px}
+ .craft{font-size:22px}
+ .city{font-size:13px}.sign{gap:8px}
+ .stamp{width:21px;height:21px;font-size:12px}
+ .drift{top:40%}
 }
 @media(max-width:365px){
- .hero-actions a{padding:0 13px;font-size:13px}
- .where{padding-inline:8px}.where i:last-child{display:none}
- .paging{gap:4px}.hero-controls{gap:4px}
+ .hero-actions a{padding:0 14px;font-size:13px}
+ .places{gap:16px}
 }
 </style>

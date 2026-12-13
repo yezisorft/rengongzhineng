@@ -12,7 +12,7 @@
         <div class="form-header">
           <router-link to="/" class="return-link"><el-icon><Back/></el-icon> 返回首页</router-link>
           <h2 class="form-title">账号登录</h2>
-          <p class="form-subtitle">选择您的角色并登录</p><div class="demo-entry"><DemoRoles/></div>
+          <p class="form-subtitle">选择您的角色并登录</p><div class="demo-entry"><DemoRoles :after-login="continueLogin"/></div>
         </div>
 
         <!-- 角色选择 - 下拉框 -->
@@ -21,6 +21,7 @@
           :model="loginForm"
           :rules="rules"
           class="login-form"
+          @submit.prevent="handleLogin"
         >
           <el-form-item prop="role">
             <label class="form-label">登录角色</label>
@@ -118,10 +119,9 @@
 
           <el-form-item>
             <button
-              type="button"
+              type="submit"
               class="btn-submit"
               :disabled="loading"
-              @click="handleLogin"
             >
               <span v-if="!loading">登录</span>
               <span v-else class="loading-text">
@@ -149,11 +149,12 @@
 <script setup>
 import DemoRoles from '@/components/DemoRoles.vue'
 import { ref, reactive, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 
 const loginFormRef = ref(null)
@@ -206,7 +207,20 @@ const selectRole = (role) => {
   loginForm.role = role
 }
 
-// 页面跳转
+// 手动登录与演示角色入口共用回跳逻辑，保留选中的专家及原操作页面。
+const continueLogin = () => {
+  const redirect = route.query.redirect
+  if (typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.includes('\\')) {
+    const target = router.resolve(redirect)
+    const consult = ['QuestionAsk', 'ReserveExpert'].includes(target.name)
+    if (target.name && !['Login', 'Register', 'NotFound'].includes(target.name)
+        && (!target.meta.roles || userStore.hasRole(target.meta.roles))
+        && (!consult || userStore.hasRole(['farmer', 'buyer']))) {
+      return router.replace(target.fullPath)
+    }
+  }
+  return router.replace(userStore.getDashboardPath())
+}
 
 const rules = {
   userName: [
@@ -219,6 +233,7 @@ const rules = {
 }
 
 const handleLogin = async () => {
+  if (loading.value) return
   const valid = await loginFormRef.value?.validate().catch(() => false)
   if (!valid) {
     ElMessage.warning('请填写完整且正确的登录信息')
@@ -236,16 +251,7 @@ const handleLogin = async () => {
 
     if (result.success) {
       ElMessage.success('登录成功')
-      // 使用服务器返回的角色跳转到对应的Dashboard
-      const actualRole = userStore.role
-      const roleMap = {
-        farmer: '/farmer/dashboard',
-        buyer: '/buyer/dashboard',
-        expert: '/expert/dashboard',
-        bank: '/bank/dashboard',
-        admin: '/admin/dashboard'
-      }
-      router.push(roleMap[actualRole] || '/home')
+      await continueLogin()
     } else {
       ElMessage.error(result.message || '登录失败')
     }

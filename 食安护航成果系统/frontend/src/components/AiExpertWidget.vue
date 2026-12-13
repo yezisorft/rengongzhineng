@@ -1,10 +1,10 @@
 <template>
-  <!-- 全站免登录可用 · AI 食安专家浮动入口（位置自动避让已登录时的 AgentWidget） -->
-  <button type="button" :aria-expanded="isOpen" aria-label="咨询 AI 食安专家"
+  <!-- 全站免登录可用的问答入口（位置自动避让已登录时的 AgentWidget） -->
+  <button ref="launcher" type="button" :aria-expanded="isOpen" aria-label="咨询 AI 食安专家"
+    @keydown.esc.stop="isOpen = false"
     class="ai-expert-fab"
     :class="{ 'ai-expert-fab--raised': hasRoleAgent, 'ai-expert-fab--open': isOpen }"
     @click="isOpen = !isOpen"
-    title="点击咨询 AI 食安与非遗专家"
   >
     <span class="ai-expert-fab__avatar-wrap">
       <img src="/images/ich/ip-oumique.jpg" alt="瓯米雀 AI 专家" class="ai-expert-fab__avatar" />
@@ -13,7 +13,7 @@
     <span class="ai-expert-fab__label">{{ isOpen ? '收起' : 'AI 问答' }}</span>
   </button>
 
-  <!-- AI 专家对话抽屉 -->
+  <!-- 问答面板 -->
   <transition name="ai-pop">
     <div
       v-if="isOpen"
@@ -21,15 +21,16 @@
       :class="{ 'ai-expert-panel--raised': hasRoleAgent }"
       role="dialog"
       aria-label="食安护航 AI 专家"
+      @keydown.esc.stop="closePanel"
     >
       <div class="ai-expert-header">
         <div class="ai-expert-header__info">
           <img src="/images/ich/ip-oumique.jpg" alt="瓯米雀" class="ai-expert-header__avatar" />
           <div>
-            <div class="ai-expert-header__title">食安护航 · AI 专家（瓯米雀）</div>
+            <div class="ai-expert-header__title">瓯米雀</div>
             <div class="ai-expert-header__sub">
               <span class="mode-dot" :class="cloudReady ? 'mode-dot--cloud' : 'mode-dot--local'"></span>
-              {{ cloudReady ? '双模增强：知识库 + 云端大模型' : '本地知识库 · 离线可用' }}
+              {{ cloudReady ? '知识库与云端模型' : '离线问答' }}
             </div>
           </div>
         </div>
@@ -37,47 +38,54 @@
           <button
             type="button"
             class="icon-btn"
-            :title="showSettings ? '返回对话' : '配置可选云端 API'"
-            @click="showSettings = !showSettings"
+            :class="{ 'is-active': showSettings }"
+            :aria-label="showSettings ? '返回对话' : '云端接口设置'"
+            :title="showSettings ? '返回对话' : '云端接口设置'"
+            @click="toggleSettings"
           >
-            {{ showSettings ? '返回' : '设置' }}
+            <svg v-if="!showSettings" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10m4 0h2M4 17h4m4 0h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+            <svg v-else width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
           </button>
-          <button type="button" class="icon-btn" aria-label="关闭" @click="isOpen = false">×</button>
+          <button type="button" class="icon-btn" aria-label="关闭" @click="closePanel">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9"/></svg>
+          </button>
         </div>
       </div>
 
       <!-- 可选云端 API 配置页（密钥仅存当前页面内存，不持久化、不回显） -->
       <div v-if="showSettings" class="ai-expert-settings">
         <p class="settings-tip">
-          <strong>双模与安全说明：</strong>默认完全离线运行（确定性规则 + 22 项图册 + 本地字符 n-gram 意图分类）。如现场需临时启用云端润色，可在此填入 OpenAI 兼容接口密钥；<strong>密钥仅保留在当前页面内存，不写入浏览器存储、刷新即失效且不回显旧值</strong>，公式结论始终由本地规则锁定。
+          默认离线运行。如需临时启用云端润色，可填入 OpenAI 兼容接口密钥。<strong>密钥只保存在当前页面内存，不写入浏览器存储，刷新即失效，也不回显</strong>；公式结论始终由本地规则锁定。
         </p>
         <label class="settings-label">
-          <span>API Endpoint（OpenAI 兼容地址）</span>
+          <span>接口地址</span>
           <input
-            v-model="cloudConfig.endpoint"
+            v-model="settingsDraft.endpoint"
             type="text"
             placeholder="https://api.siliconflow.cn/v1/chat/completions"
           />
         </label>
         <label class="settings-label">
-          <span>模型名称（Model）</span>
-          <input v-model="cloudConfig.model" type="text" placeholder="Qwen/Qwen2.5-7B-Instruct" />
+          <span>模型</span>
+          <input v-model="settingsDraft.model" type="text" placeholder="Qwen/Qwen2.5-7B-Instruct" />
         </label>
         <label class="settings-label">
-          <span>API Key（仅本次会话内存暂存，提交后清空输入框、不回显）</span>
+          <span>API Key</span>
           <input
             v-model="apiKeyDraft"
             type="password"
             autocomplete="off"
-            placeholder="输入新密钥以临时启用（不会持久化或回显）"
+            placeholder="仅存于本页内存，不回显"
           />
         </label>
         <div class="settings-status">
-          {{ runtimeApiKey ? '状态：当前会话已临时载入密钥（未落盘、不回显，刷新即清除）' : '状态：纯本地离线模式（未载入任何云端密钥）' }}
+          {{ runtimeApiKey && settingsDraft.endpoint.trim() !== cloudConfig.endpoint
+            ? '更换接口后需重新填写密钥，留空则使用离线问答'
+            : runtimeApiKey ? '已载入密钥，仅保存在本页内存' : '当前为纯本地离线模式' }}
         </div>
         <div class="settings-actions">
-          <button type="button" class="btn-save" @click="saveCloudConfig">应用到本次会话</button>
-          <button type="button" class="btn-clear" @click="clearCloudConfig">清除密钥并恢复本地</button>
+          <button type="button" class="btn-save" @click="saveCloudConfig">应用</button>
+          <button type="button" class="btn-clear" @click="clearCloudConfig">清除密钥</button>
         </div>
       </div>
 
@@ -100,29 +108,29 @@
                   class="ai-msg__link"
                   @click="handleTraceLink($event, lk.href)"
                 >
-                  {{ lk.label }} →
+                  {{ lk.label }}
                 </a>
               </div>
               <div v-if="m.source" class="ai-msg__source">{{ m.source }}</div>
             </div>
           </div>
 
-          <div v-if="loading" class="ai-msg ai-msg--assistant">
-            <div class="ai-msg__bubble ai-msg__bubble--loading">AI 专家正在检索知识库并整理回答…</div>
+          <!-- 首次打开时给出可直接点问的例题，提问后收起 -->
+          <div v-if="isFresh" class="ai-quick-list">
+            <button
+              v-for="(q, i) in quickQuestions"
+              :key="i"
+              type="button"
+              class="ai-quick-chip"
+              @click="askQuestion(q)"
+            >
+              {{ q }}
+            </button>
           </div>
-        </div>
 
-        <!-- 快捷提问 -->
-        <div class="ai-quick-bar">
-          <button
-            v-for="(q, i) in quickQuestions"
-            :key="i"
-            type="button"
-            class="ai-quick-chip"
-            @click="askQuestion(q)"
-          >
-            {{ q }}
-          </button>
+          <div v-if="loading" class="ai-msg ai-msg--assistant">
+            <div class="ai-msg__bubble ai-msg__bubble--loading">正在检索知识库…</div>
+          </div>
         </div>
 
         <!-- 输入框 -->
@@ -130,7 +138,8 @@
           <input
             v-model="draft"
             type="text"
-            placeholder="问网站功能、NRV% 复算、22 项非遗或国标过渡期…"
+            aria-label="输入问题"
+            placeholder="问营养换算、非遗技艺或标签核对"
             :disabled="loading"
           />
           <button type="submit" :disabled="loading || !draft.trim()">发送</button>
@@ -141,7 +150,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { AI_EXPERT_KB, AI_EXPERT_QUICK_QUESTIONS, ICH_FOODS_22 } from '@/data/ichPortalData'
@@ -156,6 +165,13 @@ const showSettings = ref(false)
 const loading = ref(false)
 const draft = ref('')
 const msgBox = ref(null)
+const launcher = ref(null)
+let cloudRequest
+let replyTimer
+onBeforeUnmount(() => {
+  clearTimeout(replyTimer)
+  cloudRequest?.abort()
+})
 
 const quickQuestions = AI_EXPERT_QUICK_QUESTIONS
 
@@ -166,6 +182,7 @@ const cloudConfig = ref({
 // 密钥仅存当前页面内存，绝不写入 localStorage/sessionStorage，也不回显旧值
 const runtimeApiKey = ref('')
 const apiKeyDraft = ref('')
+const settingsDraft = ref({ ...cloudConfig.value })
 
 const hasRoleAgent = computed(() => {
   const role = userStore.userInfo?.role
@@ -178,18 +195,19 @@ const messages = ref([
   {
     role: 'assistant',
     content:
-      '你好！我是「食安护航」AI 专家（瓯米雀）。离线模式下已内置确定性规则复算、22 项非遗档案检索与轻量字符 n-gram 口语意图分类模型；公式结论由本地规则锁定，不编造营养数值。',
-    source: '执行路径：本地规则 + 档案检索 + 字符 n-gram 意图模型（未调用云端模型）'
+      '你好，我是瓯米雀。可以问我营养换算、非遗技艺和标签核对。计算结论由本地规则得出，不会编造营养数值。'
   }
 ])
+// 还没提问时展示例题，提问后收起，让对话区保持简洁
+const isFresh = computed(() => !messages.value.some((m) => m.role === 'user'))
 
 onMounted(() => {
   try {
     const saved = localStorage.getItem(CLOUD_KEY)
     if (saved) {
       const parsed = JSON.parse(saved)
-      if (parsed.endpoint) cloudConfig.value.endpoint = parsed.endpoint
-      if (parsed.model) cloudConfig.value.model = parsed.model
+      if (typeof parsed.endpoint === 'string' && parsed.endpoint.trim()) cloudConfig.value.endpoint = parsed.endpoint.trim()
+      if (typeof parsed.model === 'string' && parsed.model.trim()) cloudConfig.value.model = parsed.model.trim()
       // 若存在旧版明文持久化的 apiKey，立即从本地存储中清除
       if ('apiKey' in parsed) {
         localStorage.setItem(
@@ -203,10 +221,25 @@ onMounted(() => {
   }
 })
 
+function toggleSettings() {
+  settingsDraft.value = { ...cloudConfig.value }
+  apiKeyDraft.value = ''
+  showSettings.value = !showSettings.value
+  if (!showSettings.value) scrollToBottom()
+}
+
+function closePanel() {
+  isOpen.value = false
+  launcher.value?.focus({ preventScroll: true })
+}
+
 function saveCloudConfig() {
-  if (apiKeyDraft.value.trim()) {
+  const endpoint = settingsDraft.value.endpoint.trim()
+  // 未点“应用”的接口地址永不生效。已保存的密钥仅属于原接口。
+  if (endpoint !== cloudConfig.value.endpoint || apiKeyDraft.value.trim()) {
     runtimeApiKey.value = apiKeyDraft.value.trim()
   }
+  cloudConfig.value = { endpoint, model: settingsDraft.value.model.trim() }
   apiKeyDraft.value = ''
   try {
     // 仅保存非敏感的 endpoint 与 model，绝不持久化 apiKey
@@ -221,6 +254,7 @@ function saveCloudConfig() {
 }
 
 function clearCloudConfig() {
+  cloudRequest?.abort()
   runtimeApiKey.value = ''
   apiKeyDraft.value = ''
   try {
@@ -265,7 +299,13 @@ const expertSession = createAiExpertSession(() => ({
 }))
 
 watch(isOpen, (open) => {
-  if (!open) expertSession.clearPending()
+  if (open) {
+    scrollToBottom()
+    return
+  }
+  expertSession.clearPending()
+  apiKeyDraft.value = ''
+  showSettings.value = false
 })
 
 watch(
@@ -292,7 +332,7 @@ async function askQuestion(qText) {
   // 公式计算与规则校验结论锁定由本地确定性引擎输出，绝不被可选云端模型替换
   if (!cloudReady.value || localHit.isFormulaLocked) {
     loading.value = true
-    setTimeout(() => {
+    replyTimer = setTimeout(() => {
       messages.value.push({
         role: 'assistant',
         content: localHit.content,
@@ -309,21 +349,26 @@ async function askQuestion(qText) {
 
   // 云端大模型模式（仅用于非公式类开放说明；受本地知识约束，失败自动降级）
   loading.value = true
+  const { endpoint, model } = cloudConfig.value
+  cloudRequest = new AbortController()
+  const timeout = setTimeout(() => cloudRequest.abort(), 20000)
   try {
-    const resp = await fetch(cloudConfig.value.endpoint, {
+    const resp = await fetch(endpoint, {
       method: 'POST',
+      signal: cloudRequest.signal,
+      redirect: 'error',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${runtimeApiKey.value}`
       },
       body: JSON.stringify({
-        model: cloudConfig.value.model || 'Qwen/Qwen2.5-7B-Instruct',
+        model: model || 'Qwen/Qwen2.5-7B-Instruct',
         temperature: 0.3,
         messages: [
           {
             role: 'system',
             content:
-              '你是「食安护航 · 浙江非遗食品助农服务平台」的 AI 食安与非遗专家（虚拟形象：瓯米雀）。请严格基于给定平台资料与食品安全国家标准（GB 7718-2011 / GB 28050-2011 及 2025 过渡期官方公告）简明准确作答，禁止编造数据、禁止从传统工艺推断商家配料或过敏安全，且不给出法定合规保证。\n【参考知识片段】\n' +
+              '你是「食安护航」浙江非遗食品助农服务平台的 AI 食安与非遗专家（虚拟形象：瓯米雀）。请严格基于给定平台资料与食品安全国家标准（GB 7718-2011 / GB 28050-2011 及 2025 过渡期官方公告）简明准确作答，禁止编造数据、禁止从传统工艺推断商家配料或过敏安全，且不给出法定合规保证。\n【参考知识片段】\n' +
               localHit.content
           },
           { role: 'user', content: q }
@@ -338,16 +383,18 @@ async function askQuestion(qText) {
       role: 'assistant',
       content: reply,
       links: localHit.links || [],
-      source: `执行路径：本地检索 + 云端大模型润色（${cloudConfig.value.model}）`
+      source: `执行路径：本地检索 + 云端大模型润色（${model || 'Qwen/Qwen2.5-7B-Instruct'}）`
     })
   } catch (err) {
     messages.value.push({
       role: 'assistant',
       content: localHit.content,
       links: localHit.links || [],
-      source: `云端未连通，已回退本地执行 · ${localHit.source}`
+      source: `云端未连通，已回退本地执行；${localHit.source}`
     })
   } finally {
+    clearTimeout(timeout)
+    cloudRequest = undefined
     loading.value = false
     scrollToBottom()
   }
@@ -366,15 +413,15 @@ function handleSubmit() {
   z-index: 1200;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px 6px 6px;
+  gap: 9px;
+  padding: 5px 16px 5px 5px;
+  border: 0;
   border-radius: 999px;
-  background: #1f4b3e;
-  color: #f7f5f0;
-  box-shadow: 0 8px 24px rgba(24, 52, 42, 0.24);
+  background: var(--pine, #104c40);
+  color: #fbf7ee;
+  box-shadow: 0 10px 26px rgba(10, 48, 37, .26);
   cursor: pointer;
-  border: 2px solid #e6dfd2;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  transition: transform .5s var(--ease-soft, ease), box-shadow .5s, background-color .3s;
 }
 
 .ai-expert-fab--raised {
@@ -382,8 +429,8 @@ function handleSubmit() {
 }
 
 .ai-expert-fab:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(24, 52, 42, 0.3);
+  transform: translateY(-3px);
+  box-shadow: 0 14px 30px rgba(10, 48, 37, .3);
 }
 
 .ai-expert-fab__avatar-wrap {
@@ -395,13 +442,12 @@ function handleSubmit() {
 }
 
 .ai-expert-fab__avatar {
+  display: block;
   width: 34px;
   height: 34px;
   border-radius: 50%;
   object-fit: cover;
-  background: #fff;
-  border: 1.5px solid #c9a661;
-  display: block;
+  background: var(--paper, #f8f5ee);
 }
 
 .ai-expert-fab__badge {
@@ -410,128 +456,133 @@ function handleSubmit() {
   bottom: -6px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 1px 6px;
+  padding: 0 6px;
   border-radius: 999px;
-  background: #173b2f;
-  color: #fff7dc;
-  border: 1px solid #f0d48a;
+  background: var(--seal, #b03e2a);
+  color: #fff;
   font-size: 10px;
   font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0.4px;
+  line-height: 1.5;
+  letter-spacing: .04em;
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(13, 57, 37, 0.28);
 }
 
 .ai-expert-fab__label {
   font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
+  letter-spacing: .1em;
   white-space: nowrap;
 }
 
 .ai-expert-panel {
   position: fixed;
   right: 24px;
-  bottom: 80px;
+  bottom: 82px;
   z-index: 1201;
-  width: 370px;
+  width: 380px;
   max-width: calc(100vw - 24px);
-  height: 520px;
+  height: 540px;
   max-height: calc(100vh - 110px);
-  background: #ffffff;
-  border: 1px solid #dfd7c9;
-  border-radius: 16px;
-  box-shadow: 0 18px 42px rgba(24, 42, 35, 0.22);
+  max-height: calc(100dvh - 110px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: var(--paper, #f8f5ee);
+  border: 1px solid var(--rule, #ddd6c7);
+  border-radius: 4px;
+  box-shadow: 0 24px 60px rgba(14, 36, 29, .2);
+  transform-origin: 92% 100%;
 }
 
 .ai-expert-panel--raised {
-  bottom: 148px;
+  bottom: 150px;
+  max-height: calc(100vh - 166px);
+  max-height: calc(100dvh - 166px);
 }
 
 .ai-expert-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
-  background: linear-gradient(135deg, #1f4b3e 0%, #2d5a3d 100%);
-  color: #f7f5f0;
+  padding: 14px 12px 14px 16px;
+  border-bottom: 1px solid var(--rule, #ddd6c7);
+  color: var(--ink, #16352d);
 }
 
 .ai-expert-header__info {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .ai-expert-header__avatar {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1.5px solid #c9a661;
   background: #fff;
 }
 
 .ai-expert-header__title {
-  font-size: 14.5px;
-  font-weight: 600;
+  font: 600 17px/1.3 var(--font-serif, serif);
+  letter-spacing: .16em;
 }
 
 .ai-expert-header__sub {
-  font-size: 11.5px;
-  color: #d7e5de;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted, #69736d);
+  letter-spacing: .06em;
 }
 
 .mode-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
   display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
 }
 
 .mode-dot--local {
-  background: #7be0a5;
+  background: #3f9a63;
 }
 
 .mode-dot--cloud {
-  background: #f5c96a;
+  background: #d69a2d;
 }
 
 .ai-expert-header__actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
 }
 
 .icon-btn {
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-  border-radius: 6px;
-  padding: 3px 8px;
-  font-size: 12px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink, #16352d);
   cursor: pointer;
+  transition: background-color .3s;
 }
 
-.icon-btn:hover {
-  background: rgba(255, 255, 255, 0.24);
+.icon-btn:hover,
+.icon-btn.is-active {
+  background: #ebe5d8;
 }
 
 .ai-expert-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 14px;
-  background: #f8f6f1;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  padding: 16px;
 }
 
 .ai-msg {
@@ -543,249 +594,284 @@ function handleSubmit() {
 }
 
 .ai-msg__bubble {
-  max-width: 86%;
-  padding: 10px 12px;
-  border-radius: 12px;
-  font-size: 13.5px;
-  line-height: 1.6;
+  max-width: 88%;
+  overflow-wrap: anywhere;
+  padding: 10px 13px;
+  border-radius: 2px;
+  font-size: 14px;
+  line-height: 1.75;
   white-space: pre-line;
 }
 
 .ai-msg--assistant .ai-msg__bubble {
-  background: #ffffff;
-  color: #1f2923;
-  border: 1px solid #e4ddd0;
-  border-top-left-radius: 4px;
+  background: #fdfbf6;
+  color: var(--text, #2c3a34);
+  border: 1px solid var(--rule, #ddd6c7);
 }
 
 .ai-msg--user .ai-msg__bubble {
-  background: #1f4b3e;
-  color: #ffffff;
-  border-top-right-radius: 4px;
+  background: var(--pine, #104c40);
+  color: #fbf7ee;
 }
 
 .ai-msg__links {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 18px;
   margin-top: 8px;
 }
 
 .ai-msg__link {
-  display: inline-block;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #1f4b3e;
-  background: #eaf2ee;
-  border: 1px solid #c9ded1;
-  padding: 2px 8px;
-  border-radius: 999px;
-  text-decoration: none;
+  font-size: 13px;
+  color: var(--pine, #104c40);
+  letter-spacing: .04em;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: color .3s;
 }
 
 .ai-msg__link:hover {
-  background: #dcebe3;
+  color: var(--seal, #b03e2a);
 }
 
 .ai-msg__source {
-  margin-top: 6px;
-  padding-top: 5px;
-  border-top: 1px dashed #e6dfd2;
-  font-size: 11px;
-  color: #7c8781;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #ece6da;
+  font-size: 11.5px;
+  color: #858d88;
 }
 
 .ai-msg__bubble--loading {
-  color: #6b7280;
-  font-style: italic;
+  color: var(--muted, #69736d);
 }
 
-.ai-quick-bar {
+.ai-quick-list {
   display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 8px 12px;
-  background: #ffffff;
-  border-top: 1px solid #ebe5da;
+  flex-direction: column;
+  border-top: 1px solid var(--rule, #ddd6c7);
 }
 
 .ai-quick-chip {
-  flex-shrink: 0;
-  border: 1px solid #d5ccbc;
-  background: #f7f4ed;
-  color: #2d5a3d;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 12px;
+  padding: 10px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--rule, #ddd6c7);
+  background: none;
+  color: var(--ink, #16352d);
+  font-size: 14px;
+  text-align: left;
   cursor: pointer;
+  transition: color .3s, padding .45s var(--ease-soft, ease);
 }
 
 .ai-quick-chip:hover {
-  background: #eaf2ee;
-  border-color: #2d5a3d;
+  color: var(--seal, #b03e2a);
+  padding-left: 8px;
 }
 
 .ai-input-bar {
   display: flex;
-  gap: 8px;
-  padding: 10px 12px;
-  background: #ffffff;
-  border-top: 1px solid #ebe5da;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--rule, #ddd6c7);
 }
 
 .ai-input-bar input {
   flex: 1;
-  border: 1px solid #d5ccbc;
-  border-radius: 8px;
-  padding: 8px 10px;
-  font-size: 13.5px;
+  min-width: 0;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--rule-strong, #bfb6a2);
+  background: transparent;
+  font-size: 14px;
   outline: none;
+  transition: border-color .3s;
 }
 
 .ai-input-bar input:focus {
-  border-color: #2d5a3d;
+  border-color: var(--ink, #16352d);
 }
 
 .ai-input-bar button {
-  border: none;
-  background: #1f4b3e;
-  color: #fff;
-  padding: 0 14px;
-  border-radius: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--pine, #104c40);
+  color: #fbf7ee;
+  font-size: 14px;
+  letter-spacing: .08em;
   cursor: pointer;
+  transition: background-color .3s, opacity .3s;
 }
 
 .ai-input-bar button:disabled {
-  opacity: 0.45;
+  opacity: .4;
   cursor: not-allowed;
 }
 
 .ai-expert-settings {
   flex: 1;
-  padding: 16px;
-  background: #faf8f3;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
+  padding: 18px 18px 20px;
 }
 
 .settings-tip {
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: #55615b;
-  background: #eef5f1;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border-left: 3px solid #2d5a3d;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #4f5b55;
+}
+
+.settings-tip strong {
+  color: var(--ink, #16352d);
+  font-weight: 600;
 }
 
 .settings-label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   font-size: 12.5px;
-  color: #374151;
+  color: var(--muted, #69736d);
 }
 
 .settings-label input {
-  border: 1px solid #d5ccbc;
-  border-radius: 7px;
-  padding: 8px 10px;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--rule-strong, #bfb6a2);
+  background: transparent;
   font-size: 13px;
-  background: #fff;
+  outline: none;
+}
+
+.settings-label input:focus {
+  border-color: var(--ink, #16352d);
 }
 
 .settings-status {
-  font-size: 12px;
-  color: #2d5a3d;
-  background: #f3f7f4;
-  border: 1px solid #d7e5dc;
-  border-radius: 6px;
-  padding: 7px 10px;
+  font-size: 12.5px;
+  color: var(--pine, #104c40);
 }
 
 .settings-actions {
   display: flex;
-  gap: 8px;
-  margin-top: 4px;
+  gap: 10px;
+}
+
+.btn-save,
+.btn-clear {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 2px;
+  font-size: 13px;
+  letter-spacing: .08em;
+  cursor: pointer;
+  transition: background-color .3s, color .3s;
 }
 
 .btn-save {
   flex: 1;
-  border: none;
-  background: #1f4b3e;
-  color: #fff;
-  padding: 8px 12px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
+  border: 0;
+  background: var(--pine, #104c40);
+  color: #fbf7ee;
 }
 
 .btn-clear {
-  border: 1px solid #cfc4b2;
-  background: #fff;
-  color: #4b5563;
-  padding: 8px 12px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 13px;
+  border: 1px solid var(--ink, #16352d);
+  background: transparent;
+  color: var(--ink, #16352d);
+}
+
+.btn-clear:hover {
+  background: var(--ink, #16352d);
+  color: var(--paper, #f8f5ee);
 }
 
 .ai-pop-enter-active,
 .ai-pop-leave-active {
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity .3s var(--ease-out, ease), transform .5s var(--ease-soft, ease);
 }
+
 .ai-pop-enter-from,
 .ai-pop-leave-to {
   opacity: 0;
-  transform: translateY(10px);
+  transform: translateY(14px) scale(.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-pop-enter-active,
+  .ai-pop-leave-active,
+  .ai-expert-fab {
+    transition: none;
+  }
+}
+
+/* 常规桌面保留「AI 问答」短标签；窄屏与手机端切换为头像加底部 AI 角标，避免遮挡内容或与订单助手重叠 */
+@media (max-width: 1024px) {
+  .ai-expert-fab {
+    right: 14px;
+    width: 50px;
+    height: 50px;
+    padding: 4px;
+    justify-content: center;
+    overflow: visible;
+  }
+  .ai-expert-fab__avatar {
+    width: 40px;
+    height: 40px;
+  }
+  .ai-expert-fab__label {
+    display: none;
+  }
+  .ai-expert-fab__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
 
 @media (max-width: 600px) {
   .ai-expert-fab {
-    right: 14px;
-    bottom: 16px;
+    right: 12px;
+    bottom: 18px;
+    width: 48px;
+    height: 48px;
+  }
+  .ai-expert-fab__avatar {
+    width: 38px;
+    height: 38px;
+  }
+  .ai-expert-fab--raised {
+    right: 18px;
+    bottom: 90px;
   }
   .ai-expert-panel {
     right: 12px;
-    bottom: 72px;
+    bottom: 76px;
     width: calc(100vw - 24px);
-    height: 70vh;
+    height: 72vh;
+  }
+  .ai-expert-panel--raised {
+    bottom: 148px;
+    max-height: calc(100dvh - 166px);
   }
 }
 
-@media(max-width:600px){
-  .ai-expert-fab--raised{bottom:90px;right:19px}
-  .ai-expert-panel--raised{bottom:148px;max-height:calc(100dvh - 166px)}
-  .ai-expert-panel{max-width:calc(100vw - 24px)}
+/* 横屏保留问答空间，同时让出右侧两个悬浮入口。 */
+@media (max-height: 480px) and (min-width: 601px) {
+  .ai-expert-panel, .ai-expert-panel--raised {
+    right: 88px;
+    bottom: 12px;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
 }
-
-.ai-expert-fab{background:var(--pine);border:1px solid #fff7dc;box-shadow:0 6px 22px #0d392534}
-.ai-expert-fab__avatar{background:var(--paper);border:1px solid #f9eda9}
-.ai-expert-header{background:var(--pine)}
-.ai-expert-panel{transform-origin:92% 100%;border-radius:20px}
-.ai-pop-enter-active,.ai-pop-leave-active{transition:opacity .24s,transform .42s var(--ease-out)}
-.ai-pop-enter-from,.ai-pop-leave-to{transform:translateY(12px) scale(.95);opacity:0}
-/* 1440px 等常规桌面保留轻巧清晰的「AI 问答」短标签；窄屏与手机端切换为头像 + 底部清晰 AI 角标，避免遮挡内容或与订单助手重叠 */
-@media(max-width:1460px){
-  .ai-expert-fab{right:14px;padding:5px 12px 5px 5px;gap:6px;width:auto;height:auto}
-  .ai-expert-fab__avatar{width:32px;height:32px}
-  .ai-expert-fab__label{display:inline;font-size:12.5px}
-  .ai-expert-fab__badge{display:none}
-}
-@media(max-width:1024px){
-  .ai-expert-fab{width:50px;height:50px;padding:4px;justify-content:center;right:14px;overflow:visible}
-  .ai-expert-fab__avatar{width:38px;height:38px}
-  .ai-expert-fab__label{display:none}
-  .ai-expert-fab__badge{display:inline-flex;align-items:center;justify-content:center}
-}
-@media(max-width:600px){
-  .ai-expert-fab{right:12px;bottom:18px;width:48px;height:48px}
-  .ai-expert-fab__avatar{width:36px;height:36px}
-  .ai-expert-fab--raised{right:18px;bottom:90px}
+@media (max-height: 480px) and (min-width: 1025px) {
+  .ai-expert-panel, .ai-expert-panel--raised { right: 138px; }
 }
 </style>

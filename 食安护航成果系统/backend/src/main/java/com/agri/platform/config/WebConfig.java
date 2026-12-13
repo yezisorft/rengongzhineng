@@ -33,6 +33,7 @@ public class WebConfig implements WebMvcConfigurer {
                         prefix() + "/user/login",       // 登录接口
                         prefix() + "/user/register",    // 注册接口
                         prefix() + "/home/**",          // 首页
+                        prefix() + "/label/ocr/prefill", // 仅 demo 的本机草稿接口，无发布权限
                         prefix() + "/banner/**",        // 轮播图
                         prefix() + "/product/**",       // 商品相关（公开）
                         prefix() + "/finance/product/**",  // 融资产品（公开）

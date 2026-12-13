@@ -218,10 +218,10 @@
         <el-descriptions-item v-if="hasCombination(current)" label="联合贷款人" :span="2">
           <div class="combination-block">
             <div v-if="current.combinationName1 || current.combinationPhone1 || current.combinationIdnum1" class="combination-person">
-              <span class="cp-label">联合人1：</span>{{ current.combinationName1 || '—' }} · {{ current.combinationPhone1 || '—' }} · {{ current.combinationIdnum1 || '—' }}
+              <span class="cp-label">联合人1：</span>{{ current.combinationName1 || '—' }}　{{ current.combinationPhone1 || '—' }}　{{ current.combinationIdnum1 || '—' }}
             </div>
             <div v-if="current.combinationName2 || current.combinationPhone2 || current.combinationIdnum2" class="combination-person">
-              <span class="cp-label">联合人2：</span>{{ current.combinationName2 || '—' }} · {{ current.combinationPhone2 || '—' }} · {{ current.combinationIdnum2 || '—' }}
+              <span class="cp-label">联合人2：</span>{{ current.combinationName2 || '—' }}　{{ current.combinationPhone2 || '—' }}　{{ current.combinationIdnum2 || '—' }}
             </div>
           </div>
         </el-descriptions-item>

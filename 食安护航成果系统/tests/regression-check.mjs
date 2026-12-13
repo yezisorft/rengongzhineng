@@ -17,7 +17,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
 
 const dataPath = path.join(ROOT, 'frontend/public/label/data.js')
-const appDistPath = path.join(ROOT, 'frontend/dist/label/app.js')
 const appSrcPath = path.join(ROOT, 'frontend/public/label/app.js')
 const portalDataPath = path.join(ROOT, 'frontend/src/data/ichPortalData.js')
 
@@ -48,7 +47,8 @@ function assertCase(group, name, ok, detail = '') {
 console.log('=== 食安护航 · 离线软件回归测试（非真实用户准确率） ===')
 
 // -------------------- 组 1：第一轮（自查数值四态、括号外配料拆分、账户隔离与慢回包护栏） --------------------
-const labelCode = fs.readFileSync(fs.existsSync(appDistPath) ? appDistPath : appSrcPath, 'utf8')
+// 测试工作区源码，避免尚未重建的 dist 掩盖本次修改。打包后的行为由浏览器测试验证。
+const labelCode = fs.readFileSync(appSrcPath, 'utf8')
 const splitFn = labelCode.match(/function splitIngredients[\s\S]*?\n  \}/)[0]
 const parseFn = labelCode.match(/function parseSelfNumericInput[\s\S]*?\n  \}/)[0]
 const { splitIngredients, parseSelfNumericInput } = new Function(
@@ -298,7 +298,7 @@ for (const [q, check] of r6Cases) {
   assertCase('R6-口语回归', q, check(r), `intent=${r.intent}, content=${r.content.slice(0, 70)}`)
 }
 
-// -------------------- 组 8：第七轮（真实运行 dist/label/app.js 函数的离线行为测试） --------------------
+// -------------------- 组 8：第七轮（真实运行 public/label/app.js 函数的离线行为测试） --------------------
 function createLabelRuntime(querySearch = '') {
   const elements = new Map()
   function makeEl(id) {
@@ -355,7 +355,7 @@ function createLabelRuntime(querySearch = '') {
     console
   }
   vm.runInNewContext(fs.readFileSync(dataPath, 'utf8'), sb)
-  vm.runInNewContext(fs.readFileSync(fs.existsSync(appDistPath) ? appDistPath : appSrcPath, 'utf8'), sb)
+  vm.runInNewContext(labelCode, sb)
   return { logic: sb.window.SHIAN_LABEL_LOGIC, getEl }
 }
 

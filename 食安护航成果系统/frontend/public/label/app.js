@@ -5,7 +5,8 @@
   const productId = Number(params.get("product")) || null;
   const chosenFood = Number(params.get("food"));
   const legacySample = !productId && params.get("sample") === "1";
-  let sample = DATA.samples.find(s => s.foodId === chosenFood || (legacySample && s.productId)) || null;
+  // 有商品号时只允许按商城返回的商品编号和名称匹配，失败时不混入独立示例。
+  let sample = productId ? null : DATA.samples.find(s => s.foodId === chosenFood || (legacySample && s.productId)) || null;
   let workshopDirty = false;
   let workshopFormVersion = 0;
   let activeSubmitId = 0;
@@ -51,7 +52,7 @@
     if (auth.role !== "farmer") {
       return { canSync: false, token: "", reason: "当前登录身份非农户工坊，仅本页预览（不会改动商城商品卡）" };
     }
-    if (product.ownName && auth.userInfo.realName !== product.ownName) {
+    if (!product.ownName || (auth.userInfo.realName ?? auth.userInfo.userName) !== product.ownName) {
       return { canSync: false, token: "", reason: "当前农户账号不是该商品所属工坊，仅本页预览（不能覆盖他人商品卡）" };
     }
     return { canSync: true, token: auth.token, reason: "已登录商品所属农户账号，人工确认后可主动同步至本机商城" };
@@ -59,10 +60,8 @@
 
   function updateMarketLinkBanner() {
     if (!linked || !product) return;
-    const elig = getSyncEligibility();
-    $("marketLink").textContent = elig.canSync
-      ? `关联商品 · ${product.title}　${elig.reason}。`
-      : `关联商品 · ${product.title}　${elig.reason}。`;
+    const elig = getSyncEligibility($("wsFoodName").value.trim());
+    $("marketLink").textContent = `关联商品「${product.title}」：${elig.reason}。`;
   }
 
   // 消费者只读取商城已同步的卡。其他包装的练习数据在当前页面展示。
@@ -73,9 +72,11 @@
     }
     try {
       const [item,resp] = await Promise.all([fetch("/api/product/"+productId),fetch("/api/home/card/"+productId)]);
-      product = (await item.json()).data;
+      const detail = await item.json();
       const record = await resp.json();
-      if(!product || record.code!==200) throw Error("商品不存在");
+      if (!item.ok || !resp.ok || detail.code !== 200 || record.code !== 200 ||
+          Number(detail.data?.productId) !== productId || detail.data.type !== "goods") throw Error("商品不存在");
+      product = detail.data;
       state.confirmedCard = record.data;
       if (record.data?.pieceWeight > 0) {
         state.consumerPieceWeight = record.data.pieceWeight;
@@ -87,8 +88,8 @@
       $("linkedName").textContent=product.title;
       $("linkedImage").src=product.picPath || "/seal.svg";
       sample = DATA.samples.find(s => s.productId === productId && s.foodName === product.title) || null;
-      updateMarketLinkBanner();
       $("wsFoodName").value = product.title;
+      updateMarketLinkBanner();
     } catch(e) {
       $("marketDetail").classList.add("hidden");
       $("marketLink").textContent="未关联商城，仅在本页练习。";
@@ -133,14 +134,19 @@
     confirmedCard: null,
     // 消费者端状态
     consumerSubTab: "card",
-    consumerPieceWeight: 50,
-    consumerWeightInput: "50",
+    consumerPieceWeight: null,
+    consumerWeightInput: "",
     consumerWeightBadInput: false,
     // 消费者独立自查状态（完全独立于 confirmedCard）
     cSelfMode: "empty", // "empty" | "sample" | "uploaded"
     cSelfImgDataUrl: null,
     cSelfFileName: ""
   };
+
+  const ocr = window.createWorkshopOcr?.(() => workshopFormVersion);
+  let photoRevision = 0;
+  let selfPhotoRevision = 0;
+  let latestReview = [];
 
   // 小幅食物线描仅表示品类；配料和营养数据仍以所选示例为准。
   function drawSample(id) {
@@ -204,17 +210,13 @@
       return;
     }
     node.innerHTML = DATA.samples.map(s => {
-      const [name, flavour] = s.foodName.replace("）", "").split("（");
+      const [name] = s.foodName.replace("）", "").split("（");
       return `<a href="?view=${view}&amp;food=${s.foodId}" data-food="${s.foodId}" class="sample-option">
         ${drawSample(s.foodId)}
         <div class="sample-copy">
-          <small>${escapeHtml(findFood(s.foodId).region)}<i></i>教学示例</small>
           <strong>${escapeHtml(name)}</strong>
-          <span>${flavour ? escapeHtml(flavour) + " · " : ""}每份 ${s.pieceWeight} g</span>
+          <span>${escapeHtml(findFood(s.foodId).region)}　每份 ${s.pieceWeight} g</span>
         </div>
-        <svg class="sample-action" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path class="go" d="M5 12h14m-6-6 6 6-6 6"/><path class="selected" d="m5 12 5 5 9-10"/>
-        </svg>
       </a>`;
     }).join("");
     node.querySelectorAll("a").forEach(a => {
@@ -244,19 +246,32 @@
   }
 
   function escapeHtml(str) {
-    return String(str || "")
+    return String(str ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
   }
 
+  // 将十进制输入还原为整数比，与后端 HALF_UP 一致。8.7 ÷ 60 × 100 是 14.5，不能误舍为 14。
+  function roundedNrv(per100, grams, base) {
+    const decimal = value => {
+      const [mantissa, exponent = "0"] = String(Number(value)).split("e");
+      const places = (mantissa.split(".")[1] || "").length;
+      return [BigInt(mantissa.replace(".", "")), Number(exponent) - places];
+    };
+    const [value, a] = decimal(per100), [weight, b] = decimal(grams);
+    const numerator = value * weight * 10n ** BigInt(Math.max(0, a + b));
+    const denominator = BigInt(base) * 10n ** BigInt(Math.max(0, -a - b));
+    return Number((2n * numerator + denominator) / (2n * denominator));
+  }
+
   function calcNrv(val, base) {
-    if (val === "" || val === null || isNaN(Number(val))) return null;
+    if (val === "" || val == null || !Number.isFinite(Number(val)) || Number(val) < 0) return null;
     const raw = (Number(val) / base) * 100;
     return {
       raw: raw,
-      rounded: Math.round(raw)
+      rounded: roundedNrv(val, 100, base)
     };
   }
 
@@ -286,7 +301,8 @@
   }
 
   function formatKcalApprox(kj) {
-    if (!Number.isFinite(kj) || kj === 0) return "0";
+    if (!Number.isFinite(kj)) return "—";
+    if (kj === 0) return "0";
     const kcal = kj / 4.184;
     if (kcal < 0.1) return `约 ${Number(kcal.toPrecision(2))}`;
     if (kcal < 10) return `约 ${Number(kcal.toFixed(1))}`;
@@ -298,7 +314,7 @@
     const rawScaled = Number(per100Val) * (Number(grams) / 100);
     const formatted = formatScaledNumber(rawScaled);
     const nrvRaw = (rawScaled / nrvBase) * 100;
-    const nrvRounded = Math.round(nrvRaw);
+    const nrvRounded = Number.isFinite(nrvRaw) ? roundedNrv(per100Val, grams, nrvBase) : null;
     return {
       raw: rawScaled,
       text: formatted.text,
@@ -359,7 +375,7 @@
       return { status: "invalid", raw, label, message: `${label}：非有效数值（当前输入“${raw}”）` };
     }
     const num = Number(raw);
-    if (!Number.isFinite(num)) {
+    if (!Number.isFinite(num) || (num === 0 && /[1-9]/.test(raw))) {
       return { status: "invalid", raw, label, message: `${label}：非有效数值（当前输入“${raw}”）` };
     }
     if (num < 0) {
@@ -394,9 +410,9 @@
       <div><strong>${escapeHtml(s.foodName)}</strong><small>模拟标签</small></div>
       <p>配料　${escapeHtml(s.ingredients)}</p>
       <p>致敏提示　${escapeHtml(s.allergenExplicit)}。${escapeHtml(s.allergenMayContain)}</p>
-      <p>净含量　${escapeHtml(s.netWeight)} · 保质期 ${escapeHtml(s.shelfLife)}</p>
-      <p>${escapeHtml(s.dateGuideText)} · ${escapeHtml(s.storage)}</p>
-      <p>${escapeHtml(s.standardCode)} · ${escapeHtml(s.scCode)}</p>
+      <p>净含量　${escapeHtml(s.netWeight)}　　保质期　${escapeHtml(s.shelfLife)}</p>
+      <p>${escapeHtml(s.dateGuideText)}　　${escapeHtml(s.storage)}</p>
+      <p>${escapeHtml(s.standardCode)}　　${escapeHtml(s.scCode)}</p>
       <table><thead><tr><th>营养成分</th><th>每 100 g</th><th>NRV%</th></tr></thead>
       <tbody>${rows.map(([key,val,unit,nrv], i) => `<tr class="${i===0 ? (isEnergyOk?"ok":"error") : ""}"><td>${key}</td><td>${val} ${unit}</td><td>${escapeHtml(nrv)}%</td></tr>`).join("")}</tbody></table>
     </div>`;
@@ -415,7 +431,8 @@
     const next = new URL(location.href);
     next.searchParams.set("view", viewName);
     next.hash = "";
-    if (viewName !== "consumer") next.searchParams.delete("tab");
+    if (viewName === "consumer" && state.consumerSubTab === "self") next.searchParams.set("tab", "self");
+    else next.searchParams.delete("tab");
     if (location.protocol !== "file:") history.replaceState(null, "", next);
     if (viewName === "consumer") {
       renderConsumerCardView();
@@ -444,36 +461,21 @@
       return matchRegion && matchQuery;
     });
 
-    $("atlasCount").textContent = filtered.length;
-
     if (filtered.length === 0) {
-      grid.innerHTML = `<div class="panel" style="grid-column:1/-1;text-align:center;color:var(--ink-light);">未找到匹配的非遗食品，请更换关键词或清除地区筛选。</div>`;
+      grid.innerHTML = `<p class="empty-hint atlas-empty">未找到匹配的非遗食品，请更换关键词或清除地区筛选。</p>`;
       return;
     }
 
     grid.innerHTML = filtered
       .map(
         (item) => `
-      <article role="button" class="food-card" data-food-id="${item.id}" tabindex="0">
+      <article role="button" class="food-card" data-food-id="${item.id}" tabindex="0" aria-label="${escapeHtml(item.name)}，查看详情">
         <div class="food-card-top">
-          <span class="food-num">No.${String(item.id).padStart(2, "0")}</span>
-          ${
-            item.hasDemoCase
-              ? `<span class="badge badge-celadon">标签示例</span>`
-              : `<span class="badge badge-neutral">通用技艺档案</span>`
-          }
+          <h3>${escapeHtml(item.shortName)}</h3>
+          ${item.hasDemoCase ? `<span class="has-label">标签示例</span>` : ""}
         </div>
-        <h3>${escapeHtml(item.name)}</h3>
-        <div class="food-meta">
-          <span class="badge badge-neutral">${escapeHtml(item.region)}</span>
-          <span class="badge badge-amber">${escapeHtml(item.level)}</span>
-          <span class="badge badge-neutral">${escapeHtml(item.unit)}</span>
-        </div>
+        <span class="food-region">${escapeHtml(item.region)}</span>
         <p class="food-intro">${escapeHtml(item.craftIntro)}</p>
-        <div class="food-card-foot">
-          <span>${item.hasDemoCase ? "含模拟包装演示" : "包装资料待试点"}</span>
-          <span style="color:var(--celadon);font-weight:600;">查看详情 →</span>
-        </div>
       </article>
     `
       )
@@ -497,24 +499,20 @@
     const item = DATA.ichFoods.find((f) => f.id === id);
     if (!item) return;
     $("modalTitle").textContent = `${item.name}`;
-    $("modalBadges").innerHTML = `
-      <span class="badge badge-neutral">目录第 ${item.id} 项</span>
-      <span class="badge badge-celadon">${escapeHtml(item.region)}</span>
-      <span class="badge badge-amber">${escapeHtml(item.level)}</span>
-      <span class="badge badge-neutral">${escapeHtml(item.unit)}</span>
-    `;
+    $("modalBadges").innerHTML = [item.region, item.level, item.unit]
+      .map((text) => `<span>${escapeHtml(text)}</span>`).join("");
     $("modalCraft").textContent = item.craftIntro;
     $("modalPackNote").textContent = item.packagingNote;
 
     const actions = $("modalActions");
     if (item.hasDemoCase) {
       actions.innerHTML = `
-        <a class="btn btn-primary btn-sm" href="?view=workshop&amp;food=${item.id}">核对模拟标签</a>
-        <a class="btn btn-sm" href="?view=consumer&amp;food=${item.id}">查看示例商品卡</a>`;
+        <a class="btn btn-primary" href="?view=workshop&amp;food=${item.id}">核对模拟标签</a>
+        <a class="btn" href="?view=consumer&amp;food=${item.id}">查看示例商品卡</a>`;
     } else {
       actions.innerHTML = `
-        <button class="btn btn-sm" id="modalGoWsBlank">我有这款商品的包装图 → 去工坊端手动核对</button>
-        <button class="btn btn-sm" id="modalGoConsumerSelf">去消费者端选图自查</button>
+        <button class="btn btn-primary" id="modalGoWsBlank">工坊手动核对</button>
+        <button class="btn" id="modalGoConsumerSelf">消费者选图自查</button>
       `;
       $("modalGoWsBlank").addEventListener("click", () => {
         closeFoodModal();
@@ -553,6 +551,9 @@
     return {
       isSample: state.wsSourceMode === "sample",
       sourceMode: state.wsSourceMode,
+      standardVersion: $("chkPlan2025").checked ? "2025" : "2011",
+      expiryDate: $("wsExpiry").value,
+      layoutConfirmed: $("chkLayout").checked,
       foodName: $("wsFoodName").value.trim(),
       workshopName: $("wsWorkshopName").value.trim(),
       netWeight: $("wsNetWeight").value.trim(),
@@ -575,6 +576,9 @@
         proteinNrvLabel: $("nProteinLabel").value,
         fatG: $("nFat").value,
         fatNrvLabel: $("nFatLabel").value,
+        saturatedFatG: $("nSaturated").value,
+        saturatedFatNrvLabel: $("nSaturatedLabel").value,
+        sugarG: $("nSugar").value,
         carbG: $("nCarb").value,
         carbNrvLabel: $("nCarbLabel").value,
         sodiumMg: $("nSodium").value,
@@ -588,13 +592,22 @@
     };
   }
 
+  function clearEditionFields() {
+    $("chkPlan2025").checked = false;
+    $("chkLayout").checked = false;
+    for (const id of ["nSaturated", "nSaturatedLabel", "nSugar", "wsExpiry"]) $(id).value = "";
+  }
+
   function loadWorkshopSample() {
     const s = sample;
     if (!s) return;
+    photoRevision++;
+    ocr?.reset();
     workshopFormVersion++;
     activeSubmitId++;
     isSubmittingCard = false;
     state.wsSourceMode = "sample";
+    clearEditionFields();
     state.wsUploadedImgDataUrl = null;
     state.wsUploadedFileName = "";
     $("wsFileInput").value = "";
@@ -634,17 +647,17 @@
     $("wsSourceBanner").textContent = "教学示例中有一处错误。请对照营养复算表，核对能量占比。";
     workshopDirty = false;
 
-    $("wsImgBadge").className = "badge badge-amber";
-    $("wsImgBadge").textContent = "模拟示例包装图";
-
     evaluateWorkshopRules();
   }
 
   function resetWorkshopForm() {
+    photoRevision++;
+    ocr?.reset();
     workshopFormVersion++;
     activeSubmitId++;
     isSubmittingCard = false;
     state.wsSourceMode = "empty";
+    clearEditionFields();
     workshopDirty = false;
     $("wsPicker").querySelectorAll("[aria-current]").forEach(a => a.removeAttribute("aria-current"));
     state.wsUploadedImgDataUrl = null;
@@ -667,41 +680,50 @@
     $("wsGeneratedNotice").classList.add("hidden");
 
     $("wsSourceBanner").className = "notice-bar";
-    $("wsSourceBanner").innerHTML = `<strong>已清空：</strong>请选择上方示例或上传包装照片。`;
-    $("wsImgBadge").className = "badge badge-neutral";
-    $("wsImgBadge").textContent = "未加载图片";
+    $("wsSourceBanner").textContent = "已清空。请选择上方示例或上传包装照片。";
     $("wsImageStage").innerHTML = wsEmpty;
+    updateMarketLinkBanner();
     evaluateWorkshopRules();
   }
 
   function handleWorkshopUpload(file) {
-    if (!file) return;
+    if (!file?.type.startsWith("image/")) return;
     // 严格防串数据：上传新照片必须先清空所有示例字段！
+    const use2025 = $("chkPlan2025").checked;
     resetWorkshopForm();
+    $("chkPlan2025").checked = use2025;
     state.wsSourceMode = "uploaded";
     workshopDirty = true;
     state.wsUploadedFileName = file.name;
 
+    const revision = photoRevision;
     const reader = new FileReader();
     reader.onload = (e) => {
+      if (revision !== photoRevision) return;
       state.wsUploadedImgDataUrl = e.target.result;
       $("wsImageStage").innerHTML = `
-        <img src="${e.target.result}" alt="工坊上传的包装照片" />
-        <div style="font-size:12px;color:var(--ink-muted);margin-top:8px;">已上传本地照片：${escapeHtml(file.name)}</div>
+        <div class="ocr-photo"><img id="wsPhoto" alt="工坊上传的包装照片" /><span id="ocrBox" hidden></span></div>
+        <div class="stage-caption">${escapeHtml(file.name)}</div>
       `;
-      $("wsImgBadge").className = "badge badge-celadon";
-      $("wsImgBadge").textContent = "本机上传照片";
+      $("wsPhoto").src = e.target.result;
+      ocr?.attach(file);
       $("wsSourceBanner").className = "notice-bar";
-      $("wsSourceBanner").textContent = "已载入照片并清空旧资料。请对照原图手动填写字段，系统会实时复算。";
+      $("wsSourceBanner").textContent = "已载入照片并清空旧资料。请对照原图逐项核对，系统会实时复算。";
       evaluateWorkshopRules();
     };
     reader.readAsDataURL(file);
   }
 
-  // 2011 版 5 条核心确定性规则实时评测
+  // 版本切换不补造新字段。日期与版式由人工转录、确认。
   function evaluateWorkshopRules() {
     const f = readWorkshopForm();
+    latestReview = [];
     $("ws2025Box").classList.toggle("hidden", !f.flags.plan2025);
+    const next = f.standardVersion === "2025";
+    $("row-saturated").classList.toggle("hidden", !next);
+    $("row-sugar").classList.toggle("hidden", !next);
+    $("nutritionEdition").textContent = "营养成分表复算（GB 28050-" + f.standardVersion + "，每 100 g）";
+    $("wsRulesEdition").textContent = next ? "2025 版 1+6 教学核对，饱和脂肪 NRV 为 20 g。日期与版式需人工复核。" : "按 2011 版部分教学规则复核。";
 
     // 营养表 5 项 NRV% 复算
     const nutriSpecs = [
@@ -712,6 +734,8 @@
       { key: "sodium", label: "钠", val: f.nutrition.sodiumMg, labelNrv: f.nutrition.sodiumNrvLabel, base: DATA.nrv2011.sodiumMg, unit: "mg", zeroLimit: 5, inputNrvId: "nSodiumLabel" }
     ];
 
+    if (next) nutriSpecs.push({ key: "saturated", label: "饱和脂肪", val: f.nutrition.saturatedFatG,
+      labelNrv: f.nutrition.saturatedFatNrvLabel, base: 20, inputNrvId: "nSaturatedLabel" });
     let nrvMismatchList = [];
     let nrvMissingCount = 0;
     let energyRowOk = false;
@@ -726,7 +750,7 @@
       if (!res || Number(sp.val)<0 || Number(sp.labelNrv)<0 || sp.labelNrv === "") {
         nrvMissingCount++;
         calcCell.textContent = res ? `${res.raw.toFixed(2)}% → ${res.rounded}%` : "待填入";
-        statusCell.innerHTML = `<span style="color:var(--ink-light);">待核对</span>`;
+        statusCell.innerHTML = `<span class="status-pending">待核对</span>`;
         return;
       }
 
@@ -742,8 +766,8 @@
         row.classList.add("row-error");
         nrvMismatchList.push(`${sp.label}标示 ${labeledNum}%，按 ${sp.val}÷${sp.base}×100% 复算应为 ${res.rounded}%`);
         statusCell.innerHTML = `
-          <span class="badge badge-seal">不符（应为 ${res.rounded}%）</span>
-          <button type="button" class="btn btn-accent btn-sm" style="margin-top:4px;padding:2px 8px;font-size:12px;" data-fix-id="${sp.inputNrvId}" data-fix-val="${res.rounded}">一键更正为 ${res.rounded}%</button>
+          <span class="badge badge-seal">不符，应为 ${res.rounded}%</span>
+          <button type="button" class="btn btn-accent btn-fix" data-fix-id="${sp.inputNrvId}" data-fix-val="${res.rounded}">一键更正为 ${res.rounded}%</button>
         `;
       }
     });
@@ -775,7 +799,7 @@
 
     // 若表单全空且未加载图片
     if (state.wsSourceMode === "empty" && !f.foodName && !f.ingredients && f.nutrition.energyKj === "") {
-      $("wsRuleList").innerHTML = `<div class="empty-hint" style="padding:10px 0;">加载示例或填写字段后，此处实时展示 5 条核对结果与对应国标条款。</div>`;
+      $("wsRuleList").innerHTML = `<div class="empty-hint">加载示例或填写字段后，这里实时列出核对结果与对应国标条款。</div>`;
       $("wsRuleSummaryBadge").className = "badge badge-neutral";
       $("wsRuleSummaryBadge").textContent = "待核对";
       updateGenerateButtons(false);
@@ -789,7 +813,7 @@
     if (f.flags.missingPage) {
       rules.push({
         status: "fail",
-        title: "前置拦截 · 照片缺页，需补拍",
+        title: "前置拦截：照片缺页，需补拍",
         detail: "您勾选了照片缺页（如缺背面营养表或 SC 编号），系统不输出“通过”结论，请补拍完整版面后再确认。",
         clause: "边界规则：缺页阻断机制"
       });
@@ -797,9 +821,9 @@
     if (f.flags.glareBlur) {
       rules.push({
         status: "warn",
-        title: "人工标记提醒 · 照片反光或模糊",
+        title: "人工标记提醒：照片反光或模糊",
         detail: "您已人工勾选照片反光或模糊，请对照实物手动核对右侧数字、单位与致敏原，必要时重拍清晰照片后再确认。",
-        clause: "边界规则：人工标记核对与重拍机制（当前为人工核对路径，未启用 OCR 置信度评分）"
+        clause: "照片质量需由人工核对。遇到反光或模糊请补拍。"
       });
     }
 
@@ -856,27 +880,40 @@
       });
     }
 
-    // R3 & R4：1+4 强制营养项与 NRV% 复算
+    if (next) {
+      const sugar = parseSelfNumericInput($("nSugar"));
+      const pending = [];
+      if (!["valid", "zero"].includes(sugar.status)) pending.push("糖含量");
+      if (!f.expiryDate || !$("wsExpiry").validity.valid) pending.push("保质期到期日");
+      if (!f.layoutConfirmed) pending.push("日期、致敏物质和提示语的人工复核");
+      rules.push({ status: pending.length ? "fail" : "pass", title: "2025 版补充核对",
+        detail: pending.length ? "请补充" + pending.join("、") + "。" : "已填写糖含量、到期日并勾选版面复核。",
+        clause: "仅作教学预审，版式和豁免需人工核实。" });
+      if (Number(f.nutrition.saturatedFatG) > Number(f.nutrition.fatG) || Number(f.nutrition.sugarG) > Number(f.nutrition.carbG))
+        rules.push({status:"warn", title:"分项与总量需核对", detail:"饱和脂肪或糖高于所列总量，请核实原图。", clause:"人工核查提示"});
+    }
+    const spec = next ? "1+6" : "1+4";
+    const nrvClause = "依据 GB 28050-" + f.standardVersion + " 第 4.1 条与附录 A";
     if (nrvMissingCount > 0) {
       rules.push({
         status: "fail",
-        title: "R3/R4 营养成分表“1+4”完整性与 NRV% 复算",
-        detail: `尚有 ${nrvMissingCount} 项核心营养素（能量/蛋白质/脂肪/碳水化合物/钠）或标示 NRV% 未填写完整。`,
-        clause: "依据：GB 28050-2011 第 4.1 条强制标示“1+4”及 NRV%"
+        title: "R3/R4 营养成分表“" + spec + "”完整性与 NRV% 复算",
+        detail: `尚有 ${nrvMissingCount} 项含量或标示 NRV% 待核对。`,
+        clause: nrvClause
       });
     } else if (nrvMismatchList.length > 0) {
       rules.push({
         status: "fail",
         title: "R4 NRV% 复算校核异常",
         detail: `检出计算不符：${nrvMismatchList.join("；")}。请在上方表格点击「一键更正」或核对原包装数值。`,
-        clause: "依据：GB 28050-2011 附录 A（NRV 基准值与修约间隔 1%）"
+        clause: nrvClause
       });
     } else {
       rules.push({
         status: "pass",
-        title: "R3/R4 营养成分表“1+4”及 NRV% 复算通过",
-        detail: "能量、蛋白质、脂肪、碳水化合物、钠 5 项均已齐全，标示 NRV% 与官方基准复算整数值完全一致。",
-        clause: "依据：GB 28050-2011 第 4.1 条与附录 A"
+        title: "R3/R4 营养成分表“" + spec + "”及 NRV% 复算通过",
+        detail: "已复算 " + nutriSpecs.length + " 项带 NRV% 的营养数据。",
+        clause: nrvClause
       });
     }
 
@@ -888,7 +925,14 @@
     if (f.nutrition.energyKj !== "" && f.nutrition.proteinG !== "" && f.nutrition.fatG !== "" && f.nutrition.carbG !== "") {
       const est = 17 * pVal + 37 * fatVal + 17 * cVal;
       const diffPct = eVal > 0 ? Math.abs(est - eVal) / eVal * 100 : 0;
-      if (diffPct <= 15) {
+      if (eVal === 0 && est > 0) {
+        rules.push({
+          status: "warn",
+          title: "R5 能量估算偏差提示（待核检测报告）",
+          detail: `宏量营养素估算能量为 ${formatScaledNumber(est).display} kJ，标示能量为 0 kJ，无法计算相对偏差。请核对原标签。`,
+          clause: "人工核查提示"
+        });
+      } else if (diffPct <= 15) {
         rules.push({
           status: "pass",
           title: "R5 能量估算交叉核查",
@@ -913,12 +957,16 @@
           : `${f.pieceWeightState.message}，系统不会静默回填 50 g。`;
       rules.push({
         status: "fail",
-        title: "平台换算字段 · 每份参考重量（g）待修正",
+        title: "平台换算字段：每份参考重量（g）待修正",
         detail: `${pwMsg}请填写大于 0 的每份参考重量（g），恢复合法值后方可人工确认生成商品卡。`,
         clause: "说明：此项为平台消费者端份量换算所需，并非 GB 7718 法定强制标示必填项"
       });
     }
 
+    if (next) for (const rule of rules) {
+      if (rule.clause.includes("2011")) rule.clause = "通用教学检查。2025 版适用范围和原包装需另行人工复核。";
+    }
+    latestReview = rules;
     // 渲染规则列表
     $("wsRuleList").innerHTML = rules
       .map(
@@ -969,11 +1017,13 @@
     }
     const card = {
       id: "card-" + Date.now(),
+      humanConfirmed: $("chkHumanConfirm").checked,
+      missingPage: f.flags.missingPage,
       confirmedAt: nowTimeText(),
       isSample: f.isSample,
       sourceLabel: f.isSample
-        ? "教学与演示示例（模拟包装数据 · 已由工坊端人工复核）"
-        : `工坊上传照片手动核对（${state.wsUploadedFileName || "手动录入"}）`,
+        ? "教学与演示示例（模拟包装数据，已由工坊端人工复核）"
+        : (ocr?.used() ? "本机 OCR 辅助预填，工坊人工复核" : "工坊人工录入与复核"),
       foodName: f.foodName,
       workshopName: f.workshopName || "未填写工坊名称",
       netWeight: f.netWeight,
@@ -989,7 +1039,11 @@
       allergenExplicit: f.allergenExplicit,
       allergenMayContain: f.allergenMayContain,
       plan2025Note: f.flags.plan2025,
+      standardVersion: f.standardVersion,
+      ...(f.flags.plan2025 ? {expiryDate:f.expiryDate, layoutConfirmed:f.layoutConfirmed} : {}),
       nutrition: {
+        ...(f.flags.plan2025 ? {saturatedFatG:Number(f.nutrition.saturatedFatG),
+          saturatedFatNrv:Number(f.nutrition.saturatedFatNrvLabel), sugarG:Number(f.nutrition.sugarG)} : {}),
         energyKj: Number(f.nutrition.energyKj),
         energyNrv: Number(f.nutrition.energyNrvLabel),
         proteinG: Number(f.nutrition.proteinG),
@@ -1029,15 +1083,17 @@
 
     // 网络失败或后端拒绝：不覆盖已确认商品卡，不清除未保存状态 workshopDirty，明确提示失败
     if (syncErr) {
+      $("btnSwitchToConsumerCard").classList.add("hidden");
       $("wsGeneratedNotice").className = "notice-bar danger";
       $("wsGeneratedNotice").classList.remove("hidden");
-      $("publishResult").textContent = "同步失败（当前修改仍未保存至商城）· " + (syncErr.message || "网络或服务异常");
+      $("publishResult").textContent = "同步失败（当前修改仍未保存至商城）：" + (syncErr.message || "网络或服务异常");
       $("wsGeneratedMeta").textContent = "未覆盖原商品卡，请检查网络或所属农户登录状态后重试。";
       evaluateWorkshopRules();
       return;
     }
 
     card.localOnly = !syncRes.synced;
+    $("btnSwitchToConsumerCard").classList.remove("hidden");
     $("wsGeneratedNotice").className = card.localOnly ? "notice-bar warn" : "notice-bar ok";
     $("publishResult").textContent = syncRes.message;
     state.confirmedCard = card;
@@ -1051,7 +1107,7 @@
     requestAnimationFrame(() => $("wsGeneratedNotice").scrollIntoView({
       block: "nearest", behavior: reduceMotion.matches ? "instant" : "smooth"
     }));
-    $("wsGeneratedMeta").textContent = `商品「${card.foodName}」· 能量 ${card.nutrition.energyKj} kJ（NRV ${card.nutrition.energyNrv}%）· 确认时间 ${card.confirmedAt}`;
+    $("wsGeneratedMeta").textContent = `商品「${card.foodName}」，能量 ${card.nutrition.energyKj} kJ（NRV ${card.nutrition.energyNrv}%），确认于 ${card.confirmedAt}`;
     // 严格按当前表单状态重算按钮可用性（绝不盲目解除缺页禁发）
     evaluateWorkshopRules();
   }
@@ -1059,14 +1115,17 @@
   function downloadWorkshopReport() {
     const f = readWorkshopForm();
     const eRes = calcNrv(f.nutrition.energyKj, DATA.nrv2011.energyKj);
-    const dataOrigin = f.isSample
-      ? "教学模拟示例（非真实在售商品）"
-      : (state.wsSourceMode === "uploaded"
-        ? `本地照片对照人工录入（${escapeHtml(state.wsUploadedFileName || "未命名照片")}，未启用 OCR 自动识图）`
-        : "人工手动录入（未启用 OCR 自动识图）");
-    const execPath = "人工录入与复核 + 本地确定性规则复算（GB 7718-2011 / GB 28050-2011，未调用云端大模型或自动识图）";
+    const dataOrigin = f.isSample ? "教学模拟示例（非真实在售商品）"
+      : state.wsSourceMode === "uploaded" ? "本地照片对照" : "人工手动录入";
+    const execPath = (ocr?.used() ? "本机 OCR 辅助预填" : f.isSample ? "载入模拟标签" : "人工录入")
+      + " → 本地规则复算 → " + (!$("chkHumanConfirm").checked ? "尚未确认，草稿"
+        : latestReview.some(rule => rule.status === "fail") ? "已勾选人工复核，仍有待修正项，草稿" : "已勾选人工复核");
+    const photo = ocr?.thumbnail();
+    const ruleRows = latestReview.map(r => `<tr><td>${escapeHtml(r.title)}</td>
+      <td>${r.status === "fail" ? "需修正" : r.status === "warn" ? "人工复核" : "通过"}</td>
+      <td>${escapeHtml(r.detail)}</td></tr>`).join("");
     const html = `<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><title>食安护航 · 上架前标签预审参考记录</title>
+<html lang="zh-CN"><head><meta charset="UTF-8"><title>食安护航 上架前标签预审参考记录</title>
 <style>
   body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:780px;margin:24px auto;padding:0 18px;color:#1e2a25;line-height:1.6;}
   h1{font-size:20px;border-bottom:2px solid #1f4b3e;padding-bottom:8px;}
@@ -1074,29 +1133,39 @@
   table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px;}
   th,td{border:1px solid #d7cfc2;padding:7px 9px;text-align:left;}
   th{background:#f6f3ec;}
+  tr,figure{break-inside:avoid}td{overflow-wrap:anywhere}img{max-width:100%;max-height:390px}
 </style></head><body>
-<h1>食安护航 · 上架前标签预审参考记录</h1>
-<div class="warn"><strong>声明：</strong>本记录由人工对照包装录入并经本地确定性规则（GB 7718-2011 / GB 28050-2011 核心子集）复算生成，仅供上架前自查参考，不构成法定检验结论或市场监管正式合规认定。</div>
+<h1>食安护航 上架前标签预审参考记录</h1>
+<div class="warn"><strong>声明：</strong>本记录使用 ${f.standardVersion} 版部分教学规则复算，须人工核对原包装，仅供上架前自查参考，不构成法定检验结论或监管认定。</div>
 <p><strong>记录时间：</strong>${nowTimeText()} ｜ <strong>数据来源：</strong>${dataOrigin}</p>
 <p><strong>实际执行路径：</strong>${execPath}</p>
+${photo ? `<figure><img alt="包装缩略图" src="${photo}"><figcaption>原包装照片缩略图，仅供复核</figcaption></figure>` : ""}
 <table>
   <tr><th>食品名称</th><td>${escapeHtml(f.foodName)}</td><th>工坊/主体</th><td>${escapeHtml(f.workshopName)}</td></tr>
   <tr><th>净含量与规格</th><td>${escapeHtml(f.netWeight)}</td><th>生产许可证号</th><td>${escapeHtml(f.scCode)}</td></tr>
+  <tr><th>每份参考重量</th><td>${f.pieceWeight == null ? "待核对" : escapeHtml(f.pieceWeightState.raw) + " g"}</td><th>贮存条件</th><td>${escapeHtml(f.storage)}</td></tr>
+  <tr><th>生产者或经销者</th><td colspan="3">${escapeHtml(f.producerInfo)}</td></tr>
   <tr><th>产品标准代号</th><td>${escapeHtml(f.standardCode)}</td><th>保质期</th><td>${escapeHtml(f.shelfLife)}</td></tr>
   <tr><th>日期标示/指引</th><td colspan="3">${escapeHtml(f.dateGuideText)}</td></tr>
+  ${f.flags.plan2025 ? `<tr><th>到期日</th><td>${escapeHtml(f.expiryDate || "待填")}</td><th>版面复核</th><td>${f.layoutConfirmed ? "已勾选" : "待核对"}</td></tr>` : ""}
   <tr><th>配料表</th><td colspan="3">${escapeHtml(f.ingredients)}</td></tr>
   <tr><th>致敏提示</th><td colspan="3">明确标示：${escapeHtml(f.allergenExplicit || "未填")} ｜ 可能含有：${escapeHtml(f.allergenMayContain || "未填")}</td></tr>
 </table>
-<h3>营养成分表复算核对（每 100g · GB 28050-2011）</h3>
+<h3>营养成分表复算核对（每 100 g，GB 28050-${f.standardVersion}）</h3>
 <table>
   <tr><th>项目</th><th>标示含量</th><th>标示 NRV%</th><th>复算参考</th></tr>
   <tr><td>能量</td><td>${escapeHtml(f.nutrition.energyKj)} kJ</td><td>${escapeHtml(f.nutrition.energyNrvLabel)}%</td><td>${eRes ? eRes.rounded + "%" : "—"}</td></tr>
   <tr><td>蛋白质</td><td>${escapeHtml(f.nutrition.proteinG)} g</td><td>${escapeHtml(f.nutrition.proteinNrvLabel)}%</td><td>${calcNrv(f.nutrition.proteinG, 60)?.rounded ?? "—"}%</td></tr>
   <tr><td>脂肪</td><td>${escapeHtml(f.nutrition.fatG)} g</td><td>${escapeHtml(f.nutrition.fatNrvLabel)}%</td><td>${calcNrv(f.nutrition.fatG, 60)?.rounded ?? "—"}%</td></tr>
+  ${f.flags.plan2025 ? `<tr><td>饱和脂肪</td><td>${escapeHtml(f.nutrition.saturatedFatG)} g</td><td>${escapeHtml(f.nutrition.saturatedFatNrvLabel)}%</td><td>${calcNrv(f.nutrition.saturatedFatG,20)?.rounded ?? "—"}%（基准 20 g）</td></tr>` : ""}
   <tr><td>碳水化合物</td><td>${escapeHtml(f.nutrition.carbG)} g</td><td>${escapeHtml(f.nutrition.carbNrvLabel)}%</td><td>${calcNrv(f.nutrition.carbG, 300)?.rounded ?? "—"}%</td></tr>
+  ${f.flags.plan2025 ? `<tr><td>糖</td><td>${escapeHtml(f.nutrition.sugarG)} g</td><td colspan="2">不计算 NRV%</td></tr>` : ""}
   <tr><td>钠</td><td>${escapeHtml(f.nutrition.sodiumMg)} mg</td><td>${escapeHtml(f.nutrition.sodiumNrvLabel)}%</td><td>${calcNrv(f.nutrition.sodiumMg, 2000)?.rounded ?? "—"}%</td></tr>
 </table>
-<p><strong>人工复核签字：</strong>________________　　<strong>复核日期：</strong>________________</p>
+<p>NRV% 按标示含量 ÷ 参考值 × 100% 复算。能量、蛋白质、脂肪、碳水化合物和钠分别采用 8400 kJ、60 g、60 g、300 g 和 2000 mg。</p>
+<h3>逐项预审记录</h3>
+<table><tr><th>检查项</th><th>状态</th><th>说明</th></tr>${ruleRows}</table>
+<p>初核签字 ______________　复核签字 ______________　日期 ______________</p>
 </body></html>`;
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
     const a = document.createElement("a");
@@ -1141,7 +1210,14 @@
     };
   }
 
-  function renderPortionBlock(nutri, weightInputStr, containerPrefix, portion, badInput = false) {
+  // 保留输入框与快捷键本身，输入时实时更新结果，不让失焦重绘吞掉紧接着的点击。
+  function refreshPortion(box, grams, html, heading) {
+    if (heading) box.querySelector(".portion-head strong").textContent = heading;
+    box.querySelectorAll(".seg").forEach(btn => btn.setAttribute("aria-pressed", String(Number(btn.dataset.w) === grams)));
+    box.querySelector(".portion-result").innerHTML = html;
+  }
+
+  function renderPortionBlock(nutri, weightInputStr, containerPrefix, portion, badInput = false, target = null) {
     const serving = Number(portion) > 0 ? Number(portion) : null;
     const weightState = parseSelfNumericInput(
       { value: weightInputStr, validity: { badInput: Boolean(badInput) } },
@@ -1158,7 +1234,7 @@
         ]
           .map(
             ([grams, label]) =>
-              `<button type="button" class="btn btn-sm ${w === grams ? "btn-primary" : ""}" aria-pressed="${w === grams}" data-preset="${containerPrefix}" data-w="${grams}">${label}（${formatScaledNumber(grams).text} g）</button>`
+              `<button type="button" class="seg" aria-pressed="${w === grams}" data-preset="${containerPrefix}" data-w="${grams}">${label}（${formatScaledNumber(grams).text} g）</button>`
           )
           .join("")
       : "";
@@ -1170,10 +1246,10 @@
           ? "自定义食用重量不能为空，请输入大于 0 的克数"
           : weightState.message;
       const restoreBtn = serving
-        ? `<button type="button" class="btn btn-sm" style="margin-top:8px;" data-preset="${containerPrefix}" data-w="${serving}">恢复本卡参考份重（${formatScaledNumber(serving).text} g）</button>`
+        ? `<button type="button" class="btn btn-sm" data-preset="${containerPrefix}" data-w="${serving}">恢复本卡参考份重（${formatScaledNumber(serving).text} g）</button>`
         : "";
       bodyHtml = `
-        <div class="notice-bar danger" style="margin-top:10px;" role="alert">
+        <div class="notice-bar danger notice-stack" role="alert">
           <div><strong>食用重量待修正（已隐藏旧换算结果）：</strong>${escapeHtml(errText)}。</div>
           ${restoreBtn}
         </div>
@@ -1184,14 +1260,16 @@
       const f = computeScaledNutrient(nutri.fatG, w, DATA.nrv2011.fatG);
       const c = computeScaledNutrient(nutri.carbG, w, DATA.nrv2011.carbG);
       const s = computeScaledNutrient(nutri.sodiumMg, w, DATA.nrv2011.sodiumMg);
-      const wText = formatScaledNumber(w).text;
+      const saturated = nutri.saturatedFatG != null ? computeScaledNutrient(nutri.saturatedFatG, w, 20) : null;
+      const sugar = nutri.sugarG != null ? formatScaledNumber(Number(nutri.sugarG) * w / 100).display : null;
+      const wText = formatScaledNumber(w).display;
       const kcalText = formatKcalApprox(e.raw);
       bodyHtml = `
         <div class="macro-grid">
           <div class="macro-card">
             <div class="m-label">能量（按 ${wText} g）</div>
             <div class="m-val">${e.display} kJ</div>
-            <div class="m-sub">${kcalText} kcal · 占全天 ${e.nrv}%</div>
+            <div class="m-sub">${kcalText} kcal，占全天 ${e.nrv}%</div>
             <div class="nrv-bar"><span style="width:${Math.min(100, e.nrv)}%;"></span></div>
           </div>
           <div class="macro-card">
@@ -1205,12 +1283,14 @@
             <div class="m-val">${f.display} g</div>
             <div class="m-sub">占全天 ${f.nrv}%</div>
             <div class="nrv-bar"><span style="width:${Math.min(100, f.nrv)}%;"></span></div>
+            ${saturated ? `<div class="m-sub m-extra">其中饱和脂肪 ${saturated.display} g（${saturated.nrv}%）</div>` : ""}
           </div>
           <div class="macro-card">
             <div class="m-label">碳水化合物</div>
             <div class="m-val">${c.display} g</div>
             <div class="m-sub">占全天 ${c.nrv}%</div>
             <div class="nrv-bar"><span style="width:${Math.min(100, c.nrv)}%;"></span></div>
+            ${sugar !== null ? `<div class="m-sub m-extra">其中糖 ${sugar} g</div>` : ""}
           </div>
           <div class="macro-card">
             <div class="m-label">钠</div>
@@ -1222,21 +1302,22 @@
       `;
     }
 
+    if (target) return refreshPortion(target, w, bodyHtml);
     return `
       <div class="portion-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-          <strong style="font-size:14.5px;">按食用重量换算能量与营养</strong>
-          <span style="font-size:12px;color:var(--ink-light);">原表基准：每 100g（能量 ${nutri.energyKj} kJ）</span>
+        <div class="portion-head">
+          <strong>按食用重量换算</strong>
+          <span>原表基准：每 100 g 含能量 ${escapeHtml(nutri.energyKj)} kJ</span>
         </div>
         <div class="portion-controls">
-          ${presetButtons}
-          <div class="portion-input-wrap">
-            <span>自定义重量</span>
-            <input aria-label="自定义食用重量，单位克" type="text" inputmode="decimal" id="${containerPrefix}-weight-input" value="${escapeHtml(String(weightInputStr ?? ""))}" placeholder="输入克数" />
+          ${presetButtons ? `<div class="segmented">${presetButtons}</div>` : ""}
+          <label class="portion-input-wrap">
+            <span>自定义</span>
+            <input aria-label="自定义食用重量，单位克" type="text" inputmode="decimal" id="${containerPrefix}-weight-input" value="${escapeHtml(String(weightInputStr ?? ""))}" placeholder="克数" />
             <span>g</span>
-          </div>
+          </label>
         </div>
-        ${bodyHtml}
+        <div class="portion-result">${bodyHtml}</div>
       </div>
     `;
   }
@@ -1258,10 +1339,10 @@
       topNotice.textContent="本页临时商品卡，未同步至商城。";
     } else if (card.isDefaultFallback) {
       topNotice.className = "notice-bar warn";
-      topNotice.textContent = "教学示例 · 数据来自模拟标签，实际选购请核对商品包装。";
+      topNotice.textContent = "教学示例，数据来自模拟标签，实际选购请核对商品包装。";
     } else {
       topNotice.className = "notice-bar ok";
-      topNotice.innerHTML = `<strong>已同步工坊最新确认商品卡：</strong>确认时间 ${escapeHtml(card.confirmedAt)} · ${escapeHtml(card.sourceLabel)}（消费者在“自己选图自查”中的任何操作均不会改动本卡）。`;
+      topNotice.innerHTML = `<strong>已同步工坊最新确认的商品卡：</strong>确认于 ${escapeHtml(card.confirmedAt)}，${escapeHtml(card.sourceLabel)}。选图自查中的任何操作都不会改动本卡。`;
     }
 
     const ingList = splitIngredients(card.ingredients);
@@ -1269,86 +1350,78 @@
 
     const cardBox = $("consumerProductCard");
     cardBox.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+      <div class="card-head">
         <div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-            <span class="badge ${card.isDefaultFallback ? "badge-amber" : "badge-ok"}">${card.isDefaultFallback ? "模拟商品卡" : "工坊已人工确认"}</span>
-            <span class="badge badge-neutral">${escapeHtml(card.workshopName)}</span>
-          </div>
+          <p class="card-kicker"><span class="${card.isDefaultFallback ? "is-sample" : "is-confirmed"}">${card.isDefaultFallback ? "模拟商品卡" : "工坊已人工确认"}</span><span>${escapeHtml(card.workshopName)}</span></p>
           <h3 class="card-title">${escapeHtml(card.foodName)}</h3>
         </div>
-        <div style="font-size:12.5px;color:var(--ink-muted);text-align:right;">
-          <div>净含量：${escapeHtml(card.netWeight || "—")}</div>
-          <div>保质期：${escapeHtml(card.shelfLife || "—")} ｜ ${escapeHtml(card.dateGuideText || "")}</div>
-        </div>
+        <dl class="card-facts">
+          <div><dt>净含量</dt><dd>${escapeHtml(card.netWeight || "—")}</dd></div>
+          <div><dt>保质期</dt><dd>${escapeHtml(card.shelfLife || "—")}</dd></div>
+          ${card.standardVersion === "2025" ? `<div><dt>到期日</dt><dd>${escapeHtml(card.expiryDate || "待核对")}（2025 版教学核对）</dd></div>` : ""}
+          <div><dt>生产日期</dt><dd>${escapeHtml(card.dateGuideText || "—")}</dd></div>
+        </dl>
       </div>
 
-      <!-- 区分通用技艺与本品资料 -->
-      <div style="background:var(--surface-tint);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--ink-muted);margin-bottom:14px;">
-        <strong style="color:var(--celadon);">传统技艺　</strong>${escapeHtml(card.craftIntro)}
-      </div>
+      <p class="card-craft"><b>传统技艺</b>${escapeHtml(card.craftIntro)}</p>
 
-      <!-- 配料阅读 -->
-      <div style="margin-bottom:14px;">
-        <div style="font-size:14px;font-weight:600;margin-bottom:4px;">配料表</div>
-        <div style="font-size:13.5px;margin-bottom:4px;">
-          <strong>配料前三位：</strong><span style="color:var(--celadon);font-weight:600;">${escapeHtml(top3)}</span>
-        </div>
-        <div style="font-size:13px;color:var(--ink-muted);">完整配料：${escapeHtml(card.ingredients || "未填写")}</div>
-      </div>
+      <section class="card-section">
+        <h4>配料表</h4>
+        <p class="card-top3">前三位：<strong>${escapeHtml(top3)}</strong></p>
+        <p class="card-ingredients">${escapeHtml(card.ingredients || "未填写")}</p>
+      </section>
 
-      <!-- 三态致敏信息 -->
-      <div style="font-size:14px;font-weight:600;margin-bottom:4px;">致敏提示</div>
-      <div class="allergen-strip">
-        <div class="allergen-box explicit">
-          <strong style="color:var(--seal);">● 明确标示含有</strong>
-          ${escapeHtml(card.allergenExplicit || "当前卡片未列出明确致敏项")}
+      <section class="card-section">
+        <h4>致敏提示</h4>
+        <div class="allergen-strip">
+          <div class="allergen-box explicit">
+            <strong>明确标示含有</strong>
+            ${escapeHtml(card.allergenExplicit || "当前卡片未列出明确致敏项")}
+          </div>
+          <div class="allergen-box may">
+            <strong>标签提示可能含有</strong>
+            ${escapeHtml(card.allergenMayContain || "当前卡片未标注预防性提示")}
+          </div>
+          <div class="allergen-box unknown">
+            <strong>其他未列出致敏原</strong>
+            当前资料未识别到，<b>不能据此判断绝对不含</b>，严重过敏人群请以实物包装及工坊说明为准。
+          </div>
         </div>
-        <div class="allergen-box may">
-          <strong style="color:var(--amber);">● 标签提示可能含有</strong>
-          ${escapeHtml(card.allergenMayContain || "当前卡片未标注预防性提示")}
-        </div>
-        <div class="allergen-box unknown">
-          <strong style="color:var(--ink-muted);">● 其他未列出致敏原</strong>
-          当前资料未识别到，<strong>不能据此判断绝对不含</strong>，严重过敏人群请以实物包装及工坊说明为准。
-        </div>
-      </div>
+      </section>
 
-      <!-- 一块重量换算 -->
       ${renderPortionBlock(card.nutrition, state.consumerWeightInput, "card", card.pieceWeight, state.consumerWeightBadInput)}
 
-      <div style="margin-top:14px;padding-top:10px;border-top:1px dashed var(--border-strong);font-size:12px;color:var(--ink-light);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-        <span>标准代号：${escapeHtml(card.standardCode || "—")} ｜ 许可证：${escapeHtml(card.scCode || "—")}</span>
-        <span>贮存条件：${escapeHtml(card.storage || "—")}</span>
+      <div class="card-foot">
+        <span>标准代号　${escapeHtml(card.standardCode || "—")}</span>
+        <span>许可证　${escapeHtml(card.scCode || "—")}</span>
+        <span>贮存条件　${escapeHtml(card.storage || "—")}</span>
       </div>
     `;
 
     // 绑定份量换算事件（绝不静默改写为 50g 或 1g）
-    $("consumerProductCard").querySelectorAll('[data-preset="card"]').forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.consumerPieceWeight = Number(btn.dataset.w);
-        state.consumerWeightInput = String(btn.dataset.w);
-        state.consumerWeightBadInput = false;
-        renderConsumerCardView();
-        cardBox.querySelector(`[data-w="${state.consumerPieceWeight}"]`)?.focus({preventScroll:true});
-      });
-    });
     const wInput = $("card-weight-input");
     if (wInput) {
-      wInput.addEventListener("change", () => {
+      wInput.addEventListener("input", () => {
         state.consumerWeightInput = wInput.value;
         state.consumerWeightBadInput = Boolean(wInput.validity && wInput.validity.badInput);
         const parsedW = parseSelfNumericInput(wInput, { mustBePositive: true, label: "自定义食用重量（g）" });
-        if (parsedW.status === "valid") {
-          state.consumerPieceWeight = parsedW.value;
-        }
-        renderConsumerCardView();
+        state.consumerPieceWeight = parsedW.status === "valid" ? parsedW.value : null;
+        renderPortionBlock(card.nutrition, wInput.value, "card", card.pieceWeight,
+          state.consumerWeightBadInput, wInput.closest(".portion-box"));
       });
+      cardBox.onclick = e => {
+        const btn = e.target.closest('[data-preset="card"]');
+        if (!btn) return;
+        wInput.value = btn.dataset.w;
+        wInput.dispatchEvent(new Event("input", {bubbles:true}));
+        cardBox.querySelector('.seg[aria-pressed="true"]')?.focus({preventScroll:true});
+      };
     }
   }
 
   // ===================== 消费者独立自查逻辑 =====================
   function loadConsumerSelfSample() {
+    selfPhotoRevision++;
     const s = DATA.consumerSample;
     state.cSelfMode = "sample";
     state.cSelfImgDataUrl = null;
@@ -1371,15 +1444,16 @@
     $("cChkDateOther").checked = false;
 
     $("cSelfImageStage").innerHTML = `
-      <div style="padding:14px;text-align:left;width:100%;">
-        <span class="badge badge-amber" style="margin-bottom:6px;">${escapeHtml(s.sampleBadge)}</span>
-        <div style="font-size:13px;color:var(--ink-muted);">已为您填入一组模拟自查数据（桂花米饼，每份 45g，每 100g 能量 1420 kJ），右侧可实时调整重量换算能量。</div>
+      <div class="stage-note">
+        <strong>${escapeHtml(s.sampleBadge)}</strong>
+        <span>已填入桂花米饼的模拟数据：每份 45 g，每 100 g 含能量 1420 kJ。可在结果区调整食用重量。</span>
       </div>
     `;
     renderConsumerSelfResult();
   }
 
   function clearConsumerSelf() {
+    selfPhotoRevision++;
     state.cSelfMode = "empty";
     state.cSelfImgDataUrl = null;
     state.cSelfFileName = "";
@@ -1398,32 +1472,34 @@
   }
 
   function handleConsumerSelfUpload(file) {
-    if (!file) return;
+    if (!file?.type.startsWith("image/")) return;
     // 严格防串数据：消费者上传新照片时清空示例字段！
     clearConsumerSelf();
     state.cSelfMode = "uploaded";
     state.cSelfFileName = file.name;
 
+    const revision = selfPhotoRevision;
     const reader = new FileReader();
     reader.onload = (e) => {
+      if (revision !== selfPhotoRevision) return;
       state.cSelfImgDataUrl = e.target.result;
       $("cSelfImageStage").innerHTML = `
-        <img src="${e.target.result}" alt="消费者自行上传的包装图" style="max-height:220px;" />
-        <div style="font-size:12px;color:var(--ink-muted);margin-top:6px;">
-          本次临时照片：${escapeHtml(file.name)}（未套用任何示例资料，请对照原图在下方手动输入）
-        </div>
+        <img alt="消费者自行上传的包装图" class="self-photo" />
+        <div class="stage-caption">${escapeHtml(file.name)}，请对照照片在下方手动填写</div>
       `;
+      $("cSelfImageStage").querySelector("img").src = e.target.result;
       renderConsumerSelfResult();
     };
     reader.readAsDataURL(file);
   }
 
   // 消费者选图自查专用换算区：严格区分未录入（无伪0与进度条）、有效0/正数，且绝不虚构默认 50g 份重
-  function renderSelfPortionBlock(parsed, sampleServing = null) {
+  function renderSelfPortionBlock(parsed, sampleServing = null, target = null) {
     const hasWeight = parsed.pieceWeight.status === "valid";
+    const badWeight = ["invalid", "negative"].includes(parsed.pieceWeight.status);
     const w = hasWeight ? parsed.pieceWeight.value : null;
     const calcGrams = hasWeight ? w : 100;
-    const wText = hasWeight ? formatScaledNumber(w).text : "";
+    const wText = hasWeight ? formatScaledNumber(w).display : "";
 
     function buildMacroCard(item, opts) {
       const { title, unit, base, isEnergy } = opts;
@@ -1431,15 +1507,15 @@
         return `
           <div class="macro-card macro-card--empty">
             <div class="m-label">${title}</div>
-            <div class="m-val" style="font-size:15px;color:var(--ink-light);font-weight:500;">未录入</div>
+            <div class="m-val is-empty">未录入</div>
             <div class="m-sub">未填写，不计算</div>
           </div>
         `;
       }
       const res = computeScaledNutrient(item.value, calcGrams, base);
-      const zeroTag = item.status === "zero" ? "标示 0 · " : "";
+      const zeroTag = item.status === "zero" ? "标示 0，" : "";
       const subText = isEnergy
-        ? `${zeroTag}${formatKcalApprox(res.raw)} kcal · 占全天 ${res.nrv}%`
+        ? `${zeroTag}${formatKcalApprox(res.raw)} kcal，占全天 ${res.nrv}%`
         : `${zeroTag}占全天 ${res.nrv}%`;
       return `
         <div class="macro-card">
@@ -1465,47 +1541,51 @@
         ]
           .map(
             ([grams, label]) =>
-              `<button type="button" class="btn btn-sm ${w === grams ? "btn-primary" : ""}" aria-pressed="${w === grams}" data-preset="self" data-w="${grams}">${label}（${formatScaledNumber(grams).text} g）</button>`
+              `<button type="button" class="seg" aria-pressed="${w === grams}" data-preset="self" data-w="${grams}">${label}（${formatScaledNumber(grams).text} g）</button>`
           )
           .join("")
       : [30, 50, 100]
           .map(
             (grams) =>
-              `<button type="button" class="btn btn-sm ${w === grams ? "btn-primary" : ""}" aria-pressed="${w === grams}" data-preset="self" data-w="${grams}">${grams} g</button>`
+              `<button type="button" class="seg" aria-pressed="${w === grams}" data-preset="self" data-w="${grams}">${grams} g</button>`
           )
           .join("");
 
     const modeTipHtml = hasWeight
       ? ""
-      : `<div class="notice-bar" style="margin-top:8px;margin-bottom:8px;">尚未填写食用重量，当前仅展示<strong>每 100 g 基准</strong>；补填上方或右侧食用克数后即可换算这一次实际摄入量。</div>`;
+      : `<div class="notice-bar">尚未填写食用重量，当前仅展示<strong>每 100 g 基准</strong>；补填食用克数后即可换算这一次实际摄入量。</div>`;
 
-    const headingTitle = hasWeight
+    const headingTitle = badWeight ? "食用重量待修正" : hasWeight
       ? `按本次食用重量（${wText} g）换算能量与营养`
       : "每 100 g 基准营养（补填食用重量后换算本次）";
     const energyLabel = hasWeight ? `能量（本次 ${wText} g）` : "能量（每 100 g 基准）";
-
-    return `
-      <div class="portion-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-          <strong style="font-size:14.5px;">${headingTitle}</strong>
-          <span style="font-size:12px;color:var(--ink-light);">原表基准：${baseEnergyText}</span>
-        </div>
-        <div class="portion-controls">
-          ${presetHtml}
-          <div class="portion-input-wrap">
-            <span>食用重量</span>
-            <input aria-label="自定义食用重量，单位克" type="text" inputmode="decimal" id="self-weight-input" value="${escapeHtml(wText)}" placeholder="输入克数" />
-            <span>g</span>
-          </div>
-        </div>
-        ${modeTipHtml}
+    const resultHtml = badWeight
+      ? `<div class="notice-bar danger" role="alert">已停止营养换算。${escapeHtml(parsed.pieceWeight.message)}</div>`
+      : `${modeTipHtml}
         <div class="macro-grid">
           ${buildMacroCard(parsed.energy, { title: energyLabel, unit: "kJ", base: DATA.nrv2011.energyKj, isEnergy: true })}
           ${buildMacroCard(parsed.protein, { title: "蛋白质", unit: "g", base: DATA.nrv2011.proteinG })}
           ${buildMacroCard(parsed.fat, { title: "脂肪", unit: "g", base: DATA.nrv2011.fatG })}
           ${buildMacroCard(parsed.carb, { title: "碳水化合物", unit: "g", base: DATA.nrv2011.carbG })}
           ${buildMacroCard(parsed.sodium, { title: "钠", unit: "mg", base: DATA.nrv2011.sodiumMg })}
+        </div>`;
+    if (target) return refreshPortion(target, w, resultHtml, headingTitle);
+
+    return `
+      <div class="portion-box">
+        <div class="portion-head">
+          <strong>${headingTitle}</strong>
+          <span>原表基准：${baseEnergyText}</span>
         </div>
+        <div class="portion-controls">
+          <div class="segmented">${presetHtml}</div>
+          <label class="portion-input-wrap">
+            <span>食用重量</span>
+            <input aria-label="自定义食用重量，单位克" type="text" inputmode="decimal" id="self-weight-input" value="${escapeHtml(parsed.pieceWeight.raw)}" placeholder="克数" />
+            <span>g</span>
+          </label>
+        </div>
+        <div class="portion-result">${resultHtml}</div>
       </div>
     `;
   }
@@ -1526,7 +1606,7 @@
     const retakeBox = $("cSelfRetakeBox");
     if (hints.length > 0) {
       retakeBox.className = "notice-bar danger";
-      retakeBox.innerHTML = `<strong>补拍与核对提示：</strong><ul style="margin:4px 0 0;padding-left:18px;">${hints.map((h) => `<li>${escapeHtml(h)}</li>`).join("")}</ul>`;
+      retakeBox.innerHTML = `<strong>补拍与核对提示</strong><ul>${hints.map((h) => `<li>${escapeHtml(h)}</li>`).join("")}</ul>`;
     } else {
       retakeBox.className = "notice-bar hidden";
     }
@@ -1561,12 +1641,12 @@
     const sampleServing = state.cSelfMode === "sample" ? DATA.consumerSample.pieceWeight : null;
 
     let nutriSectionHtml = "";
-    if (errors.length > 0) {
+    if (errors.length > 0 && !(hasAnyNutri && errors.length === 1 && errors[0] === parsed.pieceWeight)) {
       // 有非法负数或非数值时：明确报错且绝不保留陈旧换算结果
       nutriSectionHtml = `
-        <div class="notice-bar danger" style="margin-top:12px;" role="alert">
+        <div class="notice-bar danger" role="alert">
           <strong>输入校验未通过，已停止营养换算（不保留旧结果）：</strong>
-          <ul style="margin:6px 0 0;padding-left:18px;">
+          <ul>
             ${errors.map((e) => `<li>${escapeHtml(e.message)}</li>`).join("")}
           </ul>
         </div>
@@ -1574,36 +1654,38 @@
     } else if (hasAnyNutri) {
       nutriSectionHtml = renderSelfPortionBlock(parsed, sampleServing);
     } else {
-      nutriSectionHtml = `<div class="notice-bar" style="margin-top:10px;">填入每 100g 营养数值后，将在此按食用重量换算；未填项将保持“未录入”而不显示伪 0。</div>`;
+      nutriSectionHtml = `<div class="notice-bar">填入每 100 g 营养数值后，在此按食用重量换算；未填项保持“未录入”，不显示伪 0。</div>`;
     }
 
     $("cSelfResultBody").innerHTML = `
-      <div style="margin-bottom:10px;">
-        <span class="badge ${state.cSelfMode === "sample" ? "badge-amber" : "badge-celadon"}">
-          ${state.cSelfMode === "sample" ? "模拟自查示例" : "个人临时自查（不改动工坊卡）"}
-        </span>
-        <h3 style="margin:6px 0 4px;font-family:var(--font-serif);font-size:19px;">${escapeHtml(title || "未命名包装样本")}</h3>
+      <div class="self-head">
+        <p class="card-kicker"><span class="${state.cSelfMode === "sample" ? "is-sample" : "is-confirmed"}">${state.cSelfMode === "sample" ? "模拟自查示例" : "个人临时自查，不改动工坊卡"}</span></p>
+        <h3>${escapeHtml(title || "未命名包装样本")}</h3>
       </div>
 
-      <div style="margin-bottom:12px;font-size:13.5px;">
-        <div><strong>配料前三位：</strong><span style="color:var(--celadon);font-weight:600;">${escapeHtml(top3)}</span></div>
-        <div style="font-size:12.5px;color:var(--ink-muted);margin-top:3px;">完整配料：${escapeHtml(ing || "未填写")}</div>
-      </div>
+      <section class="card-section">
+        <h4>配料表</h4>
+        <p class="card-top3">前三位：<strong>${escapeHtml(top3)}</strong></p>
+        <p class="card-ingredients">${escapeHtml(ing || "未填写")}</p>
+      </section>
 
-      <div class="allergen-strip" style="grid-template-columns:1fr;">
-        <div class="allergen-box explicit">
-          <strong style="color:var(--seal);">● 明确标示含有</strong>
-          ${escapeHtml(exp || "未填入（请核对包装配料表）")}
+      <section class="card-section">
+        <h4>致敏提示</h4>
+        <div class="allergen-strip allergen-strip--stack">
+          <div class="allergen-box explicit">
+            <strong>明确标示含有</strong>
+            ${escapeHtml(exp || "未填入（请核对包装配料表）")}
+          </div>
+          <div class="allergen-box may">
+            <strong>标签提示可能含有</strong>
+            ${escapeHtml(may || "未填入")}
+          </div>
+          <div class="allergen-box unknown">
+            <strong>未列出致敏原提示</strong>
+            仅根据您当前输入整理，未识别到不代表绝对不含。
+          </div>
         </div>
-        <div class="allergen-box may">
-          <strong style="color:var(--amber);">● 标签提示可能含有</strong>
-          ${escapeHtml(may || "未填入")}
-        </div>
-        <div class="allergen-box unknown">
-          <strong style="color:var(--ink-muted);">● 未列出致敏原提示</strong>
-          仅根据您当前输入整理，未识别到不代表绝对不含。
-        </div>
-      </div>
+      </section>
 
       ${nutriSectionHtml}
     `;
@@ -1617,9 +1699,10 @@
     });
     const sw = $("self-weight-input");
     if (sw) {
-      sw.addEventListener("change", () => {
+      sw.addEventListener("input", () => {
         $("cPieceWeight").value = sw.value;
-        renderConsumerSelfResult();
+        parsed.pieceWeight = parseSelfNumericInput(sw, {mustBePositive:true, label:"食用重量（g）"});
+        renderSelfPortionBlock(parsed, sampleServing, sw.closest(".portion-box"));
       });
     }
   }
@@ -1653,7 +1736,8 @@
     $("wsNutriTable").querySelectorAll("tbody tr").forEach(row => {
       const [value, percent] = row.querySelectorAll("input");
       value.setAttribute("aria-label", row.cells[0].innerText + "每 100 g 含量");
-      percent.setAttribute("aria-label", row.cells[0].innerText + "标签标示 NRV 百分比");
+      // 糖只录入克数，没有 NRV% 输入框。
+      percent?.setAttribute("aria-label", row.cells[0].textContent + "标签标示 NRV 百分比");
     });
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.addEventListener("click", () => switchView(btn.dataset.view));
@@ -1666,11 +1750,6 @@
     registerDropZone($("wsImageStage"), handleWorkshopUpload);
     registerDropZone($("cSelfImageStage"), handleConsumerSelfUpload);
 
-    // 首页入口按钮
-    $("btnHeroWorkshop").addEventListener("click", () => switchView("workshop"));
-    $("btnHeroConsumer").addEventListener("click", () => switchView("consumer"));
-    $("btnBottomWorkshop").addEventListener("click", () => switchView("workshop"));
-    $("btnBottomConsumer").addEventListener("click", () => switchView("consumer"));
     // 22 项搜索与地区筛选
     $("atlasSearch").addEventListener("input", (e) => {
       state.searchText = e.target.value;
@@ -1708,6 +1787,8 @@
     // 工坊表单实时监听（任何字段编辑或勾选变更均推进版本号，防止慢回包覆盖新编辑或解除缺页禁发）
     const wsInputs = $("view-workshop").querySelectorAll("input, textarea, select");
     const onWorkshopFieldChange = (el) => {
+      if (["chkPlan2025", "wsExpiry", "wsDateGuide", "wsDateMode", "wsIngredients",
+        "wsAllergenExplicit", "wsAllergenMay", "chkMissingPage"].includes(el.id)) $("chkLayout").checked = false;
       if (el.id === "chkHumanConfirm") {
         if (!el.checked) {
           workshopFormVersion++;
@@ -1727,7 +1808,7 @@
       evaluateWorkshopRules();
     };
     wsInputs.forEach((el) => {
-      if (el.type === "file") return;
+      if (el.type === "file" || el.id === "reportPhoto") return;
       el.addEventListener("input", () => onWorkshopFieldChange(el));
       el.addEventListener("change", () => onWorkshopFieldChange(el));
     });
@@ -1743,7 +1824,6 @@
     cSelfInputs.forEach((el) => {
       if (el.type === "file") return;
       el.addEventListener("input", renderConsumerSelfResult);
-      el.addEventListener("change", renderConsumerSelfResult);
     });
 
     // 初始渲染

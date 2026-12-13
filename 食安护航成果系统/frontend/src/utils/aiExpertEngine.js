@@ -44,7 +44,7 @@ function formatNum(n, maxDecimals = 2) {
 
 /**
  * 精确数值格式化：避免把舍入误差写成等式
- * 若精确值小数位 <= 4 位则保留精确值并用 "="；否则四舍五入至 4 位小数并用 "≈"
+ * 通常显示到 4 位小数；更小的非零值保留有效位，避免出现“0 kJ”。
  */
 function formatCalcValue(n) {
   const clean = Number(n.toPrecision(12))
@@ -56,14 +56,29 @@ function formatCalcValue(n) {
   if (dotIdx !== -1 && str.length - dotIdx - 1 <= 4) {
     return { text: str, eq: '=' }
   }
-  return { text: Number(clean.toFixed(4)).toString(), eq: '≈' }
+  const display = Number(clean.toFixed(4))
+  return { text: String(display === 0 ? clean : display), eq: '≈' }
 }
 
-function roundNrv(kj) {
-  const raw = (kj / NRV_ENERGY_KJ) * 100
-  const fixed2 = raw.toFixed(2)
-  const isExact2 = Math.abs(raw - Number(fixed2)) < 1e-9
-  return { raw, fixed2, eq: isExact2 ? '=' : '≈', rounded: Math.round(raw) }
+// 从十进制原值直接计算百分比。先做浮点乘法会让 520.8 × 250 / 100 的 15.5% 向下误舍。
+function roundNrv(energy, basis = 1, ...factors) {
+  const fraction = value => {
+    const [digits, exponent = '0'] = String(value).split('e')
+    const places = (digits.split('.')[1] || '').length - Number(exponent)
+    return [BigInt(digits.replace('.', '')) * 10n ** BigInt(Math.max(0, -places)), 10n ** BigInt(Math.max(0, places))]
+  }
+  let [denominator, numerator] = fraction(basis)
+  denominator *= BigInt(NRV_ENERGY_KJ / 100)
+  for (const value of [energy, ...factors]) {
+    const [top, bottom] = fraction(value)
+    numerator *= top
+    denominator *= bottom
+  }
+  const round = value => (2n * value + denominator) / (2n * denominator)
+  const hundredths = round(numerator * 100n)
+  const fixed2 = String(hundredths / 100n) + '.' + String(hundredths % 100n).padStart(2, '0')
+  const isExact2 = (numerator * 100n) % denominator === 0n
+  return { fixed2, eq: isExact2 ? '=' : '≈', rounded: Number(round(numerator)) }
 }
 
 /**
@@ -269,14 +284,14 @@ function tryEnergyCalculation(rawText) {
     if (multInfo.status === 'valid' && multInfo.mult !== 1) {
       const totalKj = srvEnergy * multInfo.mult
       const totalFmt = formatCalcValue(totalKj)
-      const nrv = roundNrv(totalKj)
+      const nrv = roundNrv(srvEnergy, 1, multInfo.mult)
       return {
         isFormulaLocked: true,
         content:
           `基准识别：每份${weightNote}能量 ${srvEnergy} kJ，按食用 ${multInfo.label} 计算：\n` +
           `• 能量算式：${srvEnergy} × ${multInfo.mult} ${totalFmt.eq} ${totalFmt.text} kJ\n` +
           `• 能量 NRV%：${totalFmt.text} ÷ ${NRV_ENERGY_KJ} × 100% ${nrv.eq} ${nrv.fixed2}% → 修约至整数 ${nrv.rounded}%`,
-        source: '执行路径：本地确定性公式计算（未调用云端模型） · 依据 GB 28050-2011 附录 A'
+        source: '执行路径：本地确定性公式计算（未调用云端模型）；依据 GB 28050-2011 附录 A'
       }
     }
 
@@ -293,14 +308,14 @@ function tryEnergyCalculation(rawText) {
       }
       const scaled = (srvEnergy * targetG) / srvWeight
       const scaledFmt = formatCalcValue(scaled)
-      const nrv = roundNrv(scaled)
+      const nrv = roundNrv(srvEnergy, srvWeight, targetG)
       return {
         isFormulaLocked: true,
         content:
           `基准识别：每份（${srvWeight} g）能量 ${srvEnergy} kJ，按实际食用 ${targetG} g 换算：\n` +
           `• 能量算式：${srvEnergy} × (${targetG} ÷ ${srvWeight}) ${scaledFmt.eq} ${scaledFmt.text} kJ\n` +
           `• 能量 NRV%：${scaledFmt.text} ÷ ${NRV_ENERGY_KJ} × 100% ${nrv.eq} ${nrv.fixed2}% → 修约至整数 ${nrv.rounded}%`,
-        source: '执行路径：本地确定性公式计算（未调用云端模型） · 依据 GB 28050-2011 附录 A'
+        source: '执行路径：本地确定性公式计算（未调用云端模型）；依据 GB 28050-2011 附录 A'
       }
     }
 
@@ -312,7 +327,7 @@ function tryEnergyCalculation(rawText) {
         `基准识别：标签已按「每份${weightNote}」直接标示能量 ${srvEnergy} kJ，不再重复按每 100 g 折半或缩放。\n` +
         `• 这一份能量：${srvEnergy} kJ\n` +
         `• 这一份能量 NRV%：${srvEnergy} ÷ ${NRV_ENERGY_KJ} × 100% ${nrv.eq} ${nrv.fixed2}% → 修约至整数 ${nrv.rounded}%`,
-      source: '执行路径：本地确定性公式计算（未调用云端模型） · 依据 GB 28050-2011 附录 A'
+      source: '执行路径：本地确定性公式计算（未调用云端模型）；依据 GB 28050-2011 附录 A'
     }
   }
 
@@ -358,7 +373,7 @@ function tryEnergyCalculation(rawText) {
         const actualFmt = formatCalcValue(actualAmt)
         const scaled = (e100 * actualAmt) / 100
         const scaledFmt = formatCalcValue(scaled)
-        const nrvScaled = roundNrv(scaled)
+        const nrvScaled = roundNrv(e100, 100, srvWeight, multInfo.mult)
         return {
           isFormulaLocked: true,
           content:
@@ -366,7 +381,7 @@ function tryEnergyCalculation(rawText) {
             `• 实际食用量：${srvWeight} ${unitLabel} × ${multInfo.mult} ${actualFmt.eq} ${actualFmt.text} ${unitLabel}\n` +
             `• ${actualFmt.text} ${unitLabel} 能量算式：${e100} × (${actualFmt.text} ÷ 100) ${scaledFmt.eq} ${scaledFmt.text} kJ\n` +
             `• ${actualFmt.text} ${unitLabel} 能量 NRV%：${scaledFmt.text} ÷ ${NRV_ENERGY_KJ} × 100% ${nrvScaled.eq} ${nrvScaled.fixed2}% → 修约至整数 ${nrvScaled.rounded}%`,
-          source: '执行路径：本地确定性公式计算（未调用云端模型） · 依据 GB 28050-2011 附录 A'
+          source: '执行路径：本地确定性公式计算（未调用云端模型）；依据 GB 28050-2011 附录 A'
         }
       }
       // 有份数倍率但缺少每份/每袋克重，绝不猜测份重，要求澄清并仅暂存本次追问所需的基准与份数
@@ -410,7 +425,7 @@ function tryEnergyCalculation(rawText) {
       }
       const scaled = (e100 * eatAmt) / 100
       const scaledFmt = formatCalcValue(scaled)
-      const nrvScaled = roundNrv(scaled)
+      const nrvScaled = roundNrv(e100, 100, eatAmt)
       return {
         isFormulaLocked: true,
         content:
@@ -418,7 +433,7 @@ function tryEnergyCalculation(rawText) {
           `• ${eatAmt} ${unitLabel} 能量算式：${e100} × (${eatAmt} ÷ 100) ${scaledFmt.eq} ${scaledFmt.text} kJ\n` +
           `• ${eatAmt} ${unitLabel} 能量 NRV%：${scaledFmt.text} ÷ ${NRV_ENERGY_KJ} × 100% ${nrvScaled.eq} ${nrvScaled.fixed2}% → 修约至整数 ${nrvScaled.rounded}%\n` +
           `• （附：每 100 ${unitLabel} 能量 NRV%：${e100} ÷ ${NRV_ENERGY_KJ} × 100% ${nrv100.eq} ${nrv100.fixed2}% → ${nrv100.rounded}%）`,
-        source: '执行路径：本地确定性公式计算（未调用云端模型） · 依据 GB 28050-2011 附录 A'
+        source: '执行路径：本地确定性公式计算（未调用云端模型）；依据 GB 28050-2011 附录 A'
       }
     }
 
@@ -428,7 +443,7 @@ function tryEnergyCalculation(rawText) {
         `基准识别：每 100 ${unitLabel} 能量 ${e100} kJ（未提供具体食用量，仅按每 100 ${unitLabel} 复算，不猜测份重）。\n` +
         `• 每 100 ${unitLabel} 能量 NRV%：${e100} ÷ ${NRV_ENERGY_KJ} × 100% ${nrv100.eq} ${nrv100.fixed2}% → 修约至整数 ${nrv100.rounded}%\n` +
         `如需按份换算，请补充具体食用量（例如“每 100 ${unitLabel} ${e100} kJ，吃 30 ${unitLabel} 多少能量”）。`,
-      source: '执行路径：本地确定性公式计算（未调用云端模型） · 依据 GB 28050-2011 附录 A'
+      source: '执行路径：本地确定性公式计算（未调用云端模型）；依据 GB 28050-2011 附录 A'
     }
   }
 
@@ -443,7 +458,7 @@ function tryEnergyCalculation(rawText) {
         `仅给出能量总量 ${kj} kJ（未说明基准为每份还是每 100 g，仅按该值复算 NRV%，不猜测份重）：\n` +
         `• 能量 NRV%：${kj} ÷ ${NRV_ENERGY_KJ} × 100% ${nrv.eq} ${nrv.fixed2}% → 修约至整数 ${nrv.rounded}%\n` +
         `若需按食用克数换算，请注明“每 100 g 数值”与“实际食用克数”。`,
-      source: '执行路径：本地确定性公式计算（未调用云端模型） · 依据 GB 28050-2011 附录 A'
+      source: '执行路径：本地确定性公式计算（未调用云端模型）；依据 GB 28050-2011 附录 A'
     }
   }
 
@@ -498,6 +513,13 @@ function answerFromIchOrSample(text, ichFoods, samples) {
 
     let targetG = defaultServing
     let weightTitle = `一份（${defaultServing} g）`
+    if (multInfo.status === 'negative' || multInfo.status === 'zero') {
+      return {
+        isFormulaLocked: true,
+        content: '食用份数须大于 0，请核对后重新输入。',
+        source: '执行路径：本地确定性规则校验（无效份数拦截，未调用云端模型）'
+      }
+    }
     if (customGramMatch) {
       targetG = Number(customGramMatch[1])
       weightTitle = `${targetG} g`
@@ -516,19 +538,21 @@ function answerFromIchOrSample(text, ichFoods, samples) {
     const scaledKj = (e100 * targetG) / 100
     const scaledFmt = formatCalcValue(scaledKj)
     const targetFmt = formatCalcValue(targetG)
-    const nrvScaled = roundNrv(scaledKj)
+    const nrvScaled = !customGramMatch && multInfo.status === 'valid'
+      ? roundNrv(e100, 100, defaultServing, multInfo.mult)
+      : roundNrv(e100, 100, targetG)
 
     return {
       isFormulaLocked: true,
       content:
-        `【教学模拟标签数据 · 非具体在售商家实物】「${sample.foodName}」（对应目录第 ${food.id} 项·${food.region}）：\n` +
+        `【教学模拟标签数据，非具体在售商家实物】「${sample.foodName}」（对应目录第 ${food.id} 项，${food.region}）：\n` +
         `• 模拟标签每 100 g 能量：${e100} kJ（按 8400 kJ 复算 NRV% ${nrv100.eq} ${nrv100.fixed2}% → ${nrv100.rounded}%；模拟稿故意标示 ${n.energyNrvLabel}% 供核对练习）\n` +
         `• ${weightTitle}能量算式：${e100} × (${targetFmt.text} ÷ 100) ${scaledFmt.eq} ${scaledFmt.text} kJ\n` +
         `• ${weightTitle}能量 NRV%：${scaledFmt.text} ÷ ${NRV_ENERGY_KJ} × 100% ${nrvScaled.eq} ${nrvScaled.fixed2}% → 修约至整数 ${nrvScaled.rounded}%\n` +
         `• 模拟标签配料：${sample.ingredients}\n` +
         `• 模拟标签致敏提示：明确标示「${sample.allergenExplicit}」；可能含有「${sample.allergenMayContain}」。\n` +
         `提示：以上均为教学模拟样例，实际选购请核对具体商品的实物包装标签，不能由传统工艺推断商家配方或过敏安全。`,
-      source: `执行路径：本地模拟样例检索 + 确定性公式计算（未调用云端模型） · 样例 foodId=${food.id}`,
+      source: `执行路径：本地模拟样例检索 + 确定性公式计算（未调用云端模型）；样例 foodId=${food.id}`,
       links: [
         { label: '查看模拟商品卡', href: `/label/index.html?view=consumer&food=${food.id}` },
         { label: '工坊核对模拟标签', href: `/label/index.html?view=workshop&food=${food.id}` },
@@ -542,10 +566,10 @@ function answerFromIchOrSample(text, ichFoods, samples) {
     return {
       isFormulaLocked: false,
       content:
-        `【通用非遗技艺档案 · 目录第 ${food.id} 项】「${food.name}」（${food.region} · ${food.level} · ${food.unit}）：\n` +
+        `【通用非遗技艺档案，目录第 ${food.id} 项】「${food.name}」（${food.region}，${food.level}，${food.unit}）：\n` +
         `• 通用工艺简介：${food.craftIntro}\n` +
         `• 包装与过敏安全边界：该项目前仅收录通用非遗技艺档案，未关联具体商品的预包装标签数据。不能从传统工艺推断某家商户的具体配料表或过敏安全性，实际选购请以实物包装标签为准。`,
-      source: `执行路径：本地 22 项非遗档案检索（未调用云端模型） · 目录第 ${food.id} 项`,
+      source: `执行路径：本地 22 项非遗档案检索（未调用云端模型）；目录第 ${food.id} 项`,
       links: [archiveLink]
     }
   }
@@ -564,12 +588,12 @@ function answerFromIchOrSample(text, ichFoods, samples) {
   return {
     isFormulaLocked: false,
     content:
-      `【浙江非遗食品档案 · 第 ${food.id} 项】${food.name}\n` +
-      `• 所属地区与级别：${food.region} · ${food.level}（${food.unit}）\n` +
+      `【浙江非遗食品档案，第 ${food.id} 项】${food.name}\n` +
+      `• 所属地区与级别：${food.region}，${food.level}（${food.unit}）\n` +
       `• 通用工艺与文化简介：${food.craftIntro}\n` +
       `• 包装资料状态：${food.packagingNote}${sampleHint}\n` +
       `说明：通用工艺档案不代表具体商家的配料或过敏安全，购买预包装食品请以实物标签为准。`,
-    source: `执行路径：本地 22 项非遗档案检索（未调用云端模型） · 目录第 ${food.id} 项`,
+    source: `执行路径：本地 22 项非遗档案检索（未调用云端模型）；目录第 ${food.id} 项`,
     links
   }
 }
@@ -588,7 +612,7 @@ function matchPriorityDomainKb(normalized, kb) {
           isFormulaLocked: false,
           intent: item.id,
           content: item.answer,
-          source: `执行路径：本地结构化知识检索（未调用云端模型） · ${item.source}`,
+          source: `执行路径：本地结构化知识检索（未调用云端模型）；${item.source}`,
           links: item.links || []
         }
       : null
@@ -626,7 +650,7 @@ function matchRoleActionNav(normalized, userRole) {
   const q = normalized.toLowerCase()
 
   // 严格避让商品卡同步、标签核对、拍摄补拍、致敏原及域外主题
-  if (/商品卡|工坊卡|核对标签|标签|仅本页预览|未同步|不同步|配料|营养|反光|模糊|漏拍|少拍|缺页|致敏|过敏/.test(q)) {
+  if (/商品卡|工坊卡|核对标签|标签|仅本页预览|同步|配料|营养|反光|模糊|漏拍|少拍|缺页|致敏|过敏/.test(q)) {
     return null
   }
   if (/动车|高铁|火车|机票|航班|车票|座位|退票|明信片|邮票|快递什么时候|天气|股票|电影|治病|降血糖|请假条/.test(q)) {
@@ -882,7 +906,7 @@ function tryPendingServingFollowUp(rawText, pending, ichFoods) {
   const actualFmt = formatCalcValue(actualAmt)
   const scaled = (pending.e100 * actualAmt) / 100
   const scaledFmt = formatCalcValue(scaled)
-  const nrvScaled = roundNrv(scaled)
+  const nrvScaled = roundNrv(pending.e100, 100, pending.mult, srvWeight)
 
   return {
     isFormulaLocked: true,
@@ -892,7 +916,7 @@ function tryPendingServingFollowUp(rawText, pending, ichFoods) {
       `• 实际食用量：${pending.mult} × ${srvWeight} ${pending.unitLabel} ${actualFmt.eq} ${actualFmt.text} ${pending.unitLabel}\n` +
       `• ${actualFmt.text} ${pending.unitLabel} 能量算式：${pending.e100} × (${actualFmt.text} ÷ 100) ${scaledFmt.eq} ${scaledFmt.text} kJ\n` +
       `• ${actualFmt.text} ${pending.unitLabel} 能量 NRV%：${scaledFmt.text} ÷ ${NRV_ENERGY_KJ} × 100% ${nrvScaled.eq} ${nrvScaled.fixed2}% → 修约至整数 ${nrvScaled.rounded}%`,
-    source: '执行路径：本地确定性公式计算（承接上一轮份重追问，未调用云端模型） · 依据 GB 28050-2011 附录 A'
+    source: '执行路径：本地确定性公式计算（承接上一轮份重追问，未调用云端模型）；依据 GB 28050-2011 附录 A'
   }
 }
 
@@ -909,13 +933,21 @@ export function runLocalAiExpert(query, { ichFoods = [], samples = [], kb = [], 
     }
   }
 
+  const normalized = normalizeQueryText(raw)
+  // 拦截会变成 Infinity 的数值，覆盖单轮提问、教学样例和份重追问。
+  if ((normalized.replace(/,/g, '').match(/\d+(?:\.\d+)?/g) || []).some(token => !Number.isFinite(Number(token)))) {
+    return {
+      isFormulaLocked: true,
+      content: '数值超出计算范围，请核对包装上的数字和单位。',
+      source: '执行路径：本地确定性规则校验（数值溢出拦截，未调用云端模型）'
+    }
+  }
+
   // 0. 若存在上一轮主动追问单份重量的暂存状态，先尝试承接；若为新问题则清空暂存并走正常路由
   if (pendingServingCalc) {
     const followRes = tryPendingServingFollowUp(raw, pendingServingCalc, ichFoods)
     if (followRes) return followRes
   }
-
-  const normalized = normalizeQueryText(raw)
 
   // 1. 若包含显式 kJ/kcal、负号（含 U+2212）或异常数字分组，先走确定性公式与校验
   const hasExplicitNumericCalc = /-\s*\d|\d+(?:,\d+)+(?:\.\d+)?\s*(?:kj|千焦|kcal|千卡|大卡|g|克|ml|毫升)|\d+(?:\.\d+)?\s*(?:kj|千焦|kcal|千卡|大卡)/i.test(normalized)
@@ -975,7 +1007,7 @@ export function runLocalAiExpert(query, { ichFoods = [], samples = [], kb = [], 
       isFormulaLocked: false,
       intent: best.id,
       content: best.answer,
-      source: `执行路径：本地结构化知识检索（未调用云端模型） · ${best.source}`,
+      source: `执行路径：本地结构化知识检索（未调用云端模型）；${best.source}`,
       links: best.links || []
     }
   }

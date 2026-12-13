@@ -49,6 +49,7 @@ uploads/
 *.bak
 *.cache
 
-data/
+# Only exclude the local demo database, keep frontend/src/data in Git.
+/data/
 runtime/
 

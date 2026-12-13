@@ -259,7 +259,7 @@ export function classifyColloquialIntent(query, model = defaultModel, options = 
       intent: res.intent,
       content:
         '下一步：请先展平包装袋并避开灯光直射，补拍完整的正面、背面配料与营养成分表及侧面生产许可信息；若局部仍反光、折皱或漏拍，可在核对页勾选“照片反光或模糊 / 照片缺页”，对照实物包装人工核对数字后再继续。',
-      source: `执行路径：本地字符 n-gram 意图分类模型（识别意图：${intentLabel} · 未调用云端模型）`,
+      source: `执行路径：本地字符 n-gram 意图分类模型（识别意图：${intentLabel}，未调用云端模型）`,
       links: [
         { label: '去消费者选图自查（含补拍提示）', href: '/label/index.html?view=consumer&tab=self' },
         { label: '去工坊包装核对', href: '/label/index.html?view=workshop' }
@@ -275,7 +275,7 @@ export function classifyColloquialIntent(query, model = defaultModel, options = 
         intent: res.intent,
         content:
           '下一步：请前往农户工作台「我的发布」，找到对应商品并点击「核对标签」，核对确认后商品卡才会主动同步至本机商城。若您是在普通练习页（无商品关联）或他人商品页填表，系统仅在本页预览，不会写入店铺或商城商品卡。',
-        source: `执行路径：本地字符 n-gram 意图分类模型（识别意图：${intentLabel} · 未调用云端模型）`,
+        source: `执行路径：本地字符 n-gram 意图分类模型（识别意图：${intentLabel}，未调用云端模型）`,
         links: [{ label: '前往「我的发布」选择商品核对', href: '/farmer/products' }]
       }
     }
@@ -284,7 +284,7 @@ export function classifyColloquialIntent(query, model = defaultModel, options = 
       intent: res.intent,
       content:
         '下一步：请先登录商品所属的农户工坊账号（或切换至农户工坊角色），再进入「我的发布」选择具体商品点击「核对标签」并确认，商品卡才会同步至本机商城。未登录、买家或其他农户账号在普通练习页或他人商品页确认均仅本页预览，系统不会自动切换身份，也不能替他人发布或覆盖商城商品卡。',
-      source: `执行路径：本地字符 n-gram 意图分类模型（识别意图：${intentLabel} · 未调用云端模型）`,
+      source: `执行路径：本地字符 n-gram 意图分类模型（识别意图：${intentLabel}，未调用云端模型）`,
       links: [{ label: '前往登录 / 切换角色', href: '/login' }]
     }
   }
@@ -295,7 +295,7 @@ export function classifyColloquialIntent(query, model = defaultModel, options = 
       intent: res.intent,
       content:
         '下一步：请查看实物包装背面的“每 100 g 能量（kJ）”并核对单块克数，在「消费者选图自查」中填入即可按块即时换算能量（也可直接在此输入如“每100克1380kJ，吃30克多少能量？”）。仅凭品名无法得知具体商品配方与重量，系统不会编造营养数值。',
-      source: `执行路径：本地字符 n-gram 意图分类模型（识别意图：${intentLabel} · 未调用云端模型）`,
+      source: `执行路径：本地字符 n-gram 意图分类模型（识别意图：${intentLabel}，未调用云端模型）`,
       links: [
         { label: '去消费者选图自查算一块能量', href: '/label/index.html?view=consumer&tab=self' },
         { label: '先看三款教学模拟商品卡', href: '/label/index.html?view=consumer' }

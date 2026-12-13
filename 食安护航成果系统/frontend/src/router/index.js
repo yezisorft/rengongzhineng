@@ -345,7 +345,9 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   scrollBehavior(to, from, saved) {
-    if (to.path === '/ich-foods' && to.path === from.path && to.hash === from.hash) return false
+    // 打开、翻阅或关闭档案时保留列表位置。重复点同一章节则重新定位到标题。
+    if (to.path === '/ich-foods' && to.path === from.path &&
+        to.hash === from.hash && to.query.food !== from.query.food) return false
     if (saved) return saved
     return to.hash ? { el: to.hash, top: 104 } : { top: 0 }
   },

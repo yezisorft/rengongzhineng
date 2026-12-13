@@ -128,7 +128,7 @@
             <el-option
               v-for="product in financeProducts"
               :key="product.productId"
-              :label="`${product.productName || product.bankName}${product.bankName ? ' · ' + product.bankName : ''}`"
+              :label="`${product.productName || product.bankName}${product.bankName ? '（' + product.bankName + '）' : ''}`"
               :value="product.productId"
             />
           </el-select>
@@ -245,7 +245,7 @@
           <div class="combination-block">
             <div v-for="inv in currentInvitations" :key="inv.id" class="combination-person">
               <span class="cp-label">联合人{{ inv.slot }}：</span>
-              {{ inv.jointRealName || inv.jointUserName }} · {{ inv.jointPhone || '—' }}
+              {{ inv.jointRealName || inv.jointUserName }}　{{ inv.jointPhone || '—' }}
               <el-tag size="small" :type="inviteStatusType(inv.status)" style="margin-left: 8px">{{ inviteStatusText(inv.status) }}</el-tag>
             </div>
           </div>

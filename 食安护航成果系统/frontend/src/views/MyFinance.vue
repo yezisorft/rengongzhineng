@@ -167,7 +167,7 @@
           <div class="combination-block">
             <div v-for="inv in currentInvitations" :key="inv.id" class="combination-person">
               <span class="cp-label">联合人{{ inv.slot }}：</span>
-              {{ inv.jointRealName || inv.jointUserName }} · {{ inv.jointPhone || '—' }}
+              {{ inv.jointRealName || inv.jointUserName }}　{{ inv.jointPhone || '—' }}
               <el-tag size="small" :type="inviteStatusType(inv.status)" style="margin-left: 8px">
                 {{ inviteStatusText(inv.status) }}
               </el-tag>
@@ -177,10 +177,10 @@
         <el-descriptions-item v-else-if="hasCombination(currentDetail)" label="联合贷款人" :span="2">
           <div class="combination-block">
             <div v-if="currentDetail.combinationName1 || currentDetail.combinationPhone1 || currentDetail.combinationIdnum1" class="combination-person">
-              <span class="cp-label">联合人1：</span>{{ currentDetail.combinationName1 || '—' }} · {{ currentDetail.combinationPhone1 || '—' }} · {{ currentDetail.combinationIdnum1 || '—' }}
+              <span class="cp-label">联合人1：</span>{{ currentDetail.combinationName1 || '—' }}　{{ currentDetail.combinationPhone1 || '—' }}　{{ currentDetail.combinationIdnum1 || '—' }}
             </div>
             <div v-if="currentDetail.combinationName2 || currentDetail.combinationPhone2 || currentDetail.combinationIdnum2" class="combination-person">
-              <span class="cp-label">联合人2：</span>{{ currentDetail.combinationName2 || '—' }} · {{ currentDetail.combinationPhone2 || '—' }} · {{ currentDetail.combinationIdnum2 || '—' }}
+              <span class="cp-label">联合人2：</span>{{ currentDetail.combinationName2 || '—' }}　{{ currentDetail.combinationPhone2 || '—' }}　{{ currentDetail.combinationIdnum2 || '—' }}
             </div>
           </div>
         </el-descriptions-item>
@@ -237,7 +237,7 @@
     </el-dialog>
 
     <!-- 还款提交对话框：填流水号 + 上传凭证 → 提交后进入「待确认」，等银行核验 -->
-    <el-dialog v-model="repayDialogVisible" :title="`还款 · 第 ${repayForm.periodIndex} 期`" width="460px">
+    <el-dialog v-model="repayDialogVisible" :title="`还款（第 ${repayForm.periodIndex} 期）`" width="460px">
       <el-form label-width="84px">
         <el-form-item label="应还金额">
           <span class="repay-amount">¥ {{ formatNumber(repayForm.totalAmount) }}</span>

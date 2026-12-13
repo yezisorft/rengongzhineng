@@ -58,13 +58,14 @@
             <p class="description">{{ product.content }}</p>
           </div>
 
-          <LabelSummary v-if="product.type==='goods'" :product="product" :owner="isOwner"/>
+          <LabelSummary v-if="product.type==='goods'" :product="product" :owner="isOwner && userStore.role === 'farmer'"/>
           <div class="action-section" v-if="product.type === 'goods' && product.orderStatus !== 2 && isBuyer">
             <div class="quantity-selector">
               <span class="quantity-label">数量</span>
               <el-input-number
                 v-model="quantity"
                 :min="1"
+                :step-strictly="true"
                 size="large"
               />
             </div>
@@ -72,7 +73,8 @@
               <el-button
                 type="primary"
                 size="large"
-                :disabled="product.orderStatus === 2"
+                :disabled="!validQuantity"
+                :loading="adding"
                 @click="addToCart"
               >
                 <el-icon><ShoppingCart /></el-icon>
@@ -81,7 +83,7 @@
               <el-button
                 type="success"
                 size="large"
-                :disabled="product.orderStatus === 2"
+                :disabled="!validQuantity || adding"
                 @click="buyNow"
               >
                 立即购买
@@ -195,6 +197,8 @@ const userStore = useUserStore()
 const loading = ref(false)
 const product = ref(null)
 const quantity = ref(1)
+const validQuantity = computed(() => Number.isSafeInteger(quantity.value) && quantity.value > 0)
+const adding = ref(false)
 const activeTab = ref('detail')
 const contacting = ref(false)
 const imageFailed = ref(false)
@@ -216,7 +220,6 @@ onMounted(() => {
 
 const loadProductDetail = async () => {
   const id = route.params.id
-  console.log('路由参数:', route.params, '商品ID:', id)
 
   if (!id) {
     ElMessage.error('商品ID不存在')
@@ -227,7 +230,6 @@ const loadProductDetail = async () => {
   loading.value = true
   try {
     const res = await getProductDetail(id)
-    console.log('商品详情数据:', res.data)
     product.value = res.data
   } catch (error) {
     console.error('加载商品详情失败:', error)
@@ -241,14 +243,15 @@ const goBack = () => {
   // 返回来源页。此前用 router.push 固定跳「市场页」，会与市场页自身的 router.back()
   // 互相追加历史记录，造成「市场 ↔ 商品详情」来回跳转的死循环。
   // 改为回退到来源页（pop 当前详情页）；仅当无历史（直接打开/刷新进入）时才兜底跳到角色对应市场。
-  if (window.history.length > 1) {
+  if (window.history.state?.back) {
     router.back()
   } else {
-    router.push(userStore.role === 'buyer' ? '/buyer/market' : '/market')
+    router.replace(userStore.role === 'buyer' ? '/buyer/market' : '/market')
   }
 }
 
 const addToCart = async () => {
+  if (!validQuantity.value || adding.value) return
   if (!userStore.isLoggedIn()) {
     ElMessage.warning('请先登录')
     router.push('/login')
@@ -281,10 +284,7 @@ const addToCart = async () => {
   }
 
   try {
-    console.log('=== 添加购物车参数 ===', {
-      orderId: product.value.productId,
-      productData: product.value
-    })
+    adding.value = true
     await addCartItem({
       orderId: product.value.productId,
       count: quantity.value
@@ -293,10 +293,13 @@ const addToCart = async () => {
   } catch (error) {
     console.error('加入购物车失败:', error)
     ElMessage.error(error.message || '加入购物车失败')
+  } finally {
+    adding.value = false
   }
 }
 
 const buyNow = async () => {
+  if (!validQuantity.value || adding.value) return
   if (!userStore.isLoggedIn()) {
     ElMessage.warning('请先登录')
     router.push('/login')
@@ -348,7 +351,7 @@ const buyNow = async () => {
 const contactSeller = async () => {
   if (!userStore.isLoggedIn()) {
     ElMessage.warning('请先登录')
-    router.push('/login')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
   if (!product.value) return
@@ -416,13 +419,11 @@ const formatTime = (time) => {
 
 <style scoped>
 .product-detail-page {
-  --pine:#104c40;
-  --rule:#deded2;
   --el-color-primary:var(--pine);
   --el-color-primary-light-3:#357360;
   --el-color-primary-dark-2:#113c31;
   --el-color-primary-light-9:#eff4ed;
-  color:#294238;
+  color:var(--text);
   min-height:50vh;
   overflow-wrap:anywhere;
 }
@@ -430,36 +431,37 @@ const formatTime = (time) => {
   display:flex; align-items:center; gap:12px;
 }
 .back-section { justify-content:space-between; margin-bottom:24px; padding-bottom:16px; border-bottom:1px solid var(--rule) }
-.back-section .el-button { border-radius:22px; color:var(--pine) }
+.back-section .el-button { color:var(--ink); letter-spacing:.06em }
 .back-section .el-button:first-child { margin-left:-12px }
 .detail-main { display:grid; grid-template-columns:minmax(0, .93fr) minmax(0,1fr); gap:clamp(32px,5vw,86px); align-items:start }
-.main-image { position:relative; width:100%; aspect-ratio:1; background:#fffdf7; border:1px solid #e5e3d8; border-radius:20px; overflow:hidden; padding:10px }
-.zoom { background:none; border:none; position:relative; display:block; width:100%; height:100%; cursor:zoom-in; border-radius:13px; overflow:hidden }
-.zoom img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transition:transform .65s cubic-bezier(.22,.67,.26,1) }
-.zoom span,.out-of-stock-badge { position:absolute; bottom:16px; right:16px; display:inline-flex; align-items:center; gap:6px; background:#fffef2ed; color:var(--pine); border-radius:20px; padding:8px 14px; font-size:13px; transition:transform .3s }
+.main-image { position:relative; width:100%; aspect-ratio:1; background:#efe9dd; overflow:hidden }
+.zoom { background:none; border:none; position:relative; display:block; width:100%; height:100%; cursor:zoom-in; overflow:hidden }
+.zoom img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transition:transform 1.3s var(--ease-soft) }
+.zoom:hover img { transform:scale(1.03) }
+.zoom span,.out-of-stock-badge { position:absolute; bottom:16px; right:16px; display:inline-flex; align-items:center; gap:6px; background:var(--paper); color:var(--ink); border-radius:2px; padding:6px 12px; font-size:13px; letter-spacing:.06em; opacity:0; transition:opacity .4s }
+.zoom:hover span,.zoom:focus-visible span,.out-of-stock-badge { opacity:1 }
 .out-of-stock-badge { right:auto; bottom:auto; top:22px; left:22px; color:#a6432b }
 .missing-image { color:#809086; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; gap:12px; font-size:14px }
 .missing-image img { opacity:.6 }
 .info-section { padding-top:8px; min-width:0 }
-.product-badges { font-size:13px; letter-spacing:.08em; color:#607769 }
-.badge-type { color:var(--pine); font-weight:600; border:1px solid #a4b6a5; border-radius:4px; padding:3px 8px }
-.badge-type.demand { color:#8e521e; border-color:#cdac8c }
-.badge-status:before { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; margin:0 7px 2px 0; background:#7b9a67 }
-.badge-status.completed:before { background:#92928a }
-.product-name { margin:20px 0 10px; font:700 clamp(26px,2.7vw,40px)/1.35 var(--font-serif); color:#123f32; letter-spacing:.03em }
-.product-meta { font-size:13px; color:#69786c; flex-wrap:wrap; gap:6px 14px }
+.product-badges { font-size:13px; letter-spacing:.12em; color:var(--muted); gap:0 }
+.badge-type { color:var(--pine) }
+.badge-type.demand { color:var(--seal) }
+.badge-status:before { content:''; display:inline-block; width:1px; height:11px; margin:0 12px; vertical-align:-1px; background:var(--rule-strong) }
+.product-name { margin:14px 0 10px; font:700 clamp(28px,2.8vw,40px)/1.35 var(--font-serif); color:var(--ink); letter-spacing:.06em }
+.product-meta { font-size:13px; color:var(--muted); flex-wrap:wrap; gap:6px 18px }
 .price-section { margin-top:24px; justify-content:flex-start; gap:6px; align-items:baseline }
 .price-label { font-size:14px; color:#69786c; margin-right:10px }
-.price-value { font:600 34px/1.3 Georgia,serif; color:#b94931 }
+.price-value { font:600 34px/1.3 var(--font-serif); color:var(--seal); font-variant-numeric:tabular-nums }
 .price-unit { font-size:15px; color:#69786c }
 .divider { height:1px; background:var(--rule); margin:20px 0 }
-.section-title { color:var(--pine); font:700 19px/1.4 var(--font-serif) }
+.section-title { color:var(--ink); font:600 18px/1.4 var(--font-serif); letter-spacing:.12em }
 .description { margin:9px 0 20px; font-size:15px; line-height:1.85; color:#53675c; white-space:pre-line }
 .action-section { margin:24px 0 }
 .quantity-label,.non-buyer-tip { color:#64776b; font-size:14px; line-height:1.7 }
 .quantity-selector { margin-bottom:18px }
 .action-buttons .el-button { flex:1; margin:0; min-height:46px; font-size:15px; letter-spacing:.03em }
-.action-section .el-button { border-radius:24px }
+.action-section .el-button { border-radius:2px; letter-spacing:.1em }
 .action-buttons .el-button:first-child { background:transparent; color:var(--pine) }
 .action-buttons .el-button:last-child { background:var(--pine); border-color:var(--pine) }
 .seller-section { justify-content:space-between; border-top:1px solid var(--rule); padding-top:20px; flex-wrap:wrap; font-size:14px }
@@ -468,7 +470,7 @@ const formatTime = (time) => {
 .seller-name { font-weight:600 }
 .detail-tabs { margin-top:42px }
 .detail-tabs :deep(.el-tabs__nav-wrap::after) { height:1px; background:var(--rule) }
-.detail-tabs :deep(.el-tabs__item) { font:700 21px/1.6 var(--font-serif); padding-bottom:10px; color:var(--pine) }
+.detail-tabs :deep(.el-tabs__item) { font:600 20px/1.6 var(--font-serif); letter-spacing:.1em; padding-bottom:10px; color:var(--ink) }
 .tab-content { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:52px }
 .detail-item { display:grid; grid-template-columns:84px 1fr; gap:10px; padding:17px 0; border-bottom:1px solid #e7e4d9; font-size:14px; line-height:1.8 }
 .detail-item h4 { font-weight:500; color:#69786c }
@@ -486,7 +488,7 @@ const formatTime = (time) => {
 }
 @media(hover:hover) {
   .zoom:hover span { transform:translateY(-3px) }
-  .action-buttons .el-button:hover { box-shadow:0 8px 24px #14382818 }
+  .action-buttons .el-button:first-child:hover { background:var(--ink); color:var(--paper) }
 }
 @keyframes productAppear { from { opacity:0; transform:translateY(11px) } to { opacity:1; transform:none } }
 @media(prefers-reduced-motion:no-preference) {

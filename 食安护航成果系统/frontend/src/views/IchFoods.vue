@@ -2,19 +2,14 @@
   <div class="ich-page">
     <section class="ich-banner">
       <div class="ich-banner__inner">
-        <h1>浙江非遗食品图册<span class="seal" aria-hidden="true">浙味</span></h1>
+        <h1>浙江非遗食品图册</h1>
         <p>从龙井茶的手工辉锅，到鉴湖边的立冬开酿，沿着浙江十一座城，读懂一方水土的风味。</p>
-        <div class="ich-banner__actions">
-          <a href="/label/index.html?view=workshop" class="ich-btn ich-btn--primary">工坊标签核对 <el-icon><Right /></el-icon></a>
-          <a href="/label/index.html?view=consumer" class="ich-btn">查看商品卡</a>
-        </div>
       </div>
     </section>
 
     <nav class="chapter-links" aria-label="图册目录">
       <router-link v-for="chapter in chapters" :key="chapter.id" :to="'/ich-foods#' + chapter.id">
-        <span>{{ chapter.label }}</span><sup>{{ serial(chapter.count) }}</sup>
-        <el-icon aria-hidden="true"><BottomRight /></el-icon>
+        <b aria-hidden="true">{{ chapter.numeral }}</b>{{ chapter.label }}
       </router-link>
     </nav>
 
@@ -22,10 +17,9 @@
       <section id="crafts" class="ich-section">
         <div class="sec-head">
           <h2><span>壹</span>传统技艺</h2>
-          <small aria-live="polite">{{ filteredFoods.length }} 项</small>
           <label class="field">
             <el-icon aria-hidden="true"><Search /></el-icon>
-            <input v-model="searchText" type="search" class="search-input" aria-label="搜索食品名、地区或工艺" placeholder="搜索食品名、地区或工艺">
+            <input v-model="searchText" type="search" class="search-input" aria-label="搜索食品名、地区或工艺" placeholder="搜索食品、地区或工艺">
           </label>
         </div>
         <div class="atlas-controls">
@@ -44,40 +38,30 @@
         </div>
         <TransitionGroup v-else tag="div" class="food-grid" name="folio" appear>
           <button v-for="(item, i) in filteredFoods" :key="item.id" type="button" class="food-card"
-            :style="{ '--delay': Math.min(i, 5) * 40 + 'ms' }"
+            :style="{ '--delay': Math.min(i, 5) * 50 + 'ms' }"
             :aria-label="item.name + '，查看详情'" aria-haspopup="dialog" @click="openEntry('foods', i)">
             <span class="food-heading">
               <CraftMark :id="item.id" />
               <span class="food-title">
-                <span class="food-num">{{ serial(item.id) }}<i></i>{{ item.region }}</span>
                 <strong>{{ item.shortName }}</strong>
+                <span class="food-region">{{ item.region }}</span>
               </span>
-              <span class="card-arrow"><el-icon aria-hidden="true"><TopRight /></el-icon></span>
-            </span>
-            <span class="food-intro">{{ item.craftIntro }}</span>
-            <span class="food-foot">
-              <span>{{ item.level }}</span>
-              <span>{{ unitName(item.unit) }}</span>
               <span v-if="item.hasDemoCase" class="has-label">标签示例</span>
             </span>
+            <span class="food-intro">{{ item.craftIntro }}</span>
           </button>
         </TransitionGroup>
-        <p class="atlas-note">图册记录传统工艺，配料、致敏提示与营养信息请以具体商品的实物包装为准。</p>
       </section>
 
       <section id="creations" class="ich-section">
         <div class="sec-head">
           <h2><span>贰</span>文创礼盒</h2>
-          <small>4 款</small>
-          <p>包装概念设计，点击图片可放大查看。</p>
         </div>
         <div class="wc-grid">
           <article v-for="(wc, i) in CULTURAL_CREATIONS" :key="wc.id" class="wc-card">
             <button class="artwork" type="button" aria-haspopup="dialog" :aria-label="'放大查看' + wc.title" @click="openEntry('designs', i)">
               <img :src="wc.image" :alt="wc.title" loading="lazy" width="600" height="400">
-              <span class="zoom"><el-icon><FullScreen /></el-icon></span>
             </button>
-            <small>{{ unitName(wc.unit) }}</small>
             <h3>{{ wc.title }}</h3>
             <p>{{ wc.desc }}</p>
           </article>
@@ -87,18 +71,14 @@
       <section id="characters" class="ich-section">
         <div class="sec-head">
           <h2><span>叁</span>非遗 IP</h2>
-          <small>2 位</small>
-          <p>取材于绍兴黄酒与温州米塑的原创形象。</p>
         </div>
         <div class="ip-grid">
           <article v-for="(ip, i) in ICH_IP_CHARACTERS" :key="ip.id" class="ip-card">
             <button class="ip-portrait" type="button" aria-haspopup="dialog" :aria-label="'查看' + ip.name + '形象与动作'" @click="openEntry('characters', i)">
               <img :src="ip.mainImg" :alt="ip.name" loading="lazy">
               <img :src="ip.actionImg" :alt="ip.name + '动作设计'" loading="lazy">
-              <span class="zoom"><el-icon><FullScreen /></el-icon></span>
             </button>
             <div>
-              <small>{{ unitName(ip.region) }}</small>
               <h3>{{ ip.name }}</h3>
               <div class="ip-origin">{{ ip.ichName }}</div>
               <p>{{ ip.story }}</p>
@@ -107,12 +87,13 @@
         </div>
       </section>
     </main>
+    <SiteFooter />
 
     <dialog ref="reader" class="reader" :class="{ wide: shelf !== 'foods' }" aria-labelledby="detail-title"
       @click.self="closeReader" @keydown.left.prevent="turn(-1)" @keydown.right.prevent="turn(1)" @cancel.prevent="closeReader">
       <article v-if="selected" class="sheet">
         <div class="reader-bar">
-          <span>{{ shelfTitle }}　{{ serial(cursor + 1) }} / {{ serial(entries.length) }}</span>
+          <span>{{ shelfTitle }}<em>{{ serial(cursor + 1) }} / {{ serial(entries.length) }}</em></span>
           <div>
             <button v-if="entries.length > 1" type="button" aria-label="上一项" @click="turn(-1)"><el-icon><ArrowLeft /></el-icon></button>
             <button v-if="entries.length > 1" type="button" aria-label="下一项" @click="turn(1)"><el-icon><ArrowRight /></el-icon></button>
@@ -124,8 +105,8 @@
             <div class="modal-heading">
               <CraftMark :id="selected.id" />
               <div>
-                <small>{{ selected.region }} · {{ selected.level }} · {{ selected.unit }}</small>
                 <h3 id="detail-title">{{ selected.name }}</h3>
+                <small class="meta"><span>{{ selected.region }}</span><span>{{ selected.level }}</span><span>{{ selected.unit }}</span></small>
               </div>
             </div>
             <div class="modal-box">
@@ -152,8 +133,8 @@
               <img :src="selected.image || selected.mainImg" :alt="selected.title || selected.name">
               <img v-if="selected.actionImg" :src="selected.actionImg" :alt="selected.name + '动作设计'">
             </div>
-            <small>{{ selected.tag || selected.ichName }} · {{ selected.unit || selected.region }}</small>
             <h3 id="detail-title">{{ selected.title || selected.name }}</h3>
+            <small class="meta"><span>{{ selected.tag || selected.ichName }}</span><span>{{ unitName(selected.unit || selected.region) }}</span></small>
             <p>{{ selected.desc || selected.story }}</p>
           </template>
         </div>
@@ -166,13 +147,14 @@
 import { computed, h, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ICH_FOODS_22, CULTURAL_CREATIONS, ICH_IP_CHARACTERS } from '@/data/ichPortalData'
+import SiteFooter from '@/components/SiteFooter.vue'
 
 const serial = n => String(n).padStart(2, '0')
 const unitName = text => text.replace(/单元$/, '')
 const chapters = [
-  { id: 'crafts', label: '传统技艺', count: ICH_FOODS_22.length },
-  { id: 'creations', label: '文创礼盒', count: CULTURAL_CREATIONS.length },
-  { id: 'characters', label: '非遗 IP', count: ICH_IP_CHARACTERS.length }
+  { id: 'crafts', label: '传统技艺', numeral: '壹' },
+  { id: 'creations', label: '文创礼盒', numeral: '贰' },
+  { id: 'characters', label: '非遗 IP', numeral: '叁' }
 ]
 const cities = ['全部地区', ...new Set(ICH_FOODS_22.map(item => item.region))]
 const searchText = ref('')
@@ -294,12 +276,10 @@ function CraftMark({ id }) {
 
 <style scoped>
 .ich-page {
-  --ink: #104c40;
-  --paper: #fbf9f3;
-  --muted: #5d6e66;
-  --cinnabar: #b94931;
-  --rule: #d9dbcd;
-  --ease: cubic-bezier(.22,.72,.24,1);
+  --ink: #16352d;
+  --muted: #64706a;
+  --cinnabar: var(--seal);
+  --ease: var(--ease-soft);
   min-height: 100vh;
   color: var(--ink);
   background: var(--paper);
@@ -309,342 +289,246 @@ button {
   color: inherit;
   border: 0;
   background: none;
+  font: inherit;
 }
-:is(button, a, input):focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 3px }
-h1, h2, h3, h4, .food-heading strong, .chapter-links { font-family: var(--font-serif) }
+:is(button, a, input):focus-visible { outline: 2px solid var(--pine); outline-offset: 3px }
+h1, h2, h3, h4, .food-heading strong { font-family: var(--font-serif); font-weight: 600 }
 h1, h2, h3, h4, p { margin: 0 }
 .ich-main, .ich-banner__inner, .chapter-links { width: var(--page-width); margin-inline: auto }
-.ich-banner {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  background: #f3f1e6;
-}
+
+.ich-banner { position: relative; isolation: isolate; overflow: hidden; background: #f3efe3 }
 .ich-banner::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(90deg, #f8f5eb 4%, #f8f5ebee 22%, #f8f5eba6 38%, transparent 68%),
+    linear-gradient(90deg, #f8f5ee 6%, #f8f5eeee 26%, #f8f5ee99 44%, transparent 70%),
     url('/images/river.webp') center 59% / cover no-repeat;
-  animation: spread 1.5s var(--ease);
+  animation: spread 9s var(--ease-out) both;
 }
-.ich-banner__inner { padding-block: clamp(42px, 4vw, 72px); animation: lift .7s var(--ease) }
-h1 { display: flex; gap: 14px; align-items: center; font-size: clamp(34px, 3.85vw, 58px); letter-spacing: .035em; line-height: 1.16 }
-.seal {
-  display: inline-flex;
-  writing-mode: vertical-rl;
-  color: var(--cinnabar);
-  border: 1px solid;
-  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 3px currentColor;
-  border-radius: 5px 3px 5px 4px;
-  padding: 6px 4px;
-  font-size: .275em;
-  letter-spacing: .12em;
-  transform: rotate(4deg);
-}
-.ich-banner p { max-width: min(31em, 52%); margin-block: 15px 23px; color: #405b50; font-size: 15px; line-height: 1.9; text-wrap: pretty }
-.ich-banner__actions, .modal-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
-.ich-btn {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  padding: 0 20px;
-  min-height: 42px;
-  gap: 12px;
-  border-radius: 8px;
-  background-color: #fffdf6e6;
-  border: 1px solid #78968a;
-  font-size: 14px;
-  font-weight: 600;
-  transition: background-color .25s, transform .3s var(--ease);
-}
-.ich-btn:hover { transform: translateY(-2px); background-color: #e6efe6 }
-.ich-btn--primary { background-color: var(--ink); color: white; border-color: var(--ink) }
-.ich-btn--primary:hover { background-color: #1b6551 }
-.chapter-links {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: center;
-  border-bottom: 1px solid var(--rule);
-  padding-block: 20px;
-}
-.chapter-links a { display: flex; align-items: center; gap: 10px; padding: 3px 9%; font-size: 18px; font-weight: 600; line-height: 1.55 }
-.chapter-links a:first-child { padding-left: 0 }
-.chapter-links a:last-child { padding-right: 0 }
-.chapter-links a + a { border-left: 1px solid var(--rule) }
-.chapter-links sup { font-size: 12px; font-weight: 400; font-family: Georgia, serif; color: var(--cinnabar); align-self: start }
-.chapter-links .el-icon { margin-left: auto; color: #63796f; transition: transform .35s var(--ease) }
-.chapter-links a:hover .el-icon { transform: translate(4px,4px); color: var(--cinnabar) }
+.ich-banner__inner { padding-block: clamp(64px, 6.4vw, 108px); animation: lift .9s var(--ease) both }
+h1 { font-size: clamp(36px, 3.8vw, 58px); font-weight: 700; letter-spacing: .08em; line-height: 1.2 }
+.ich-banner p { max-width: min(28em, 50%); margin-top: 20px; color: #3f5249; font-size: 16px; line-height: 2; letter-spacing: .04em; text-wrap: pretty }
 
-.ich-main { padding-block: 42px 96px; display: grid; grid-template-columns: minmax(0,1fr); gap: 72px }
-.sec-head { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding-bottom: 18px; border-bottom: 1px solid #b1c1b3 }
-.sec-head h2 { display: inline-flex; align-items: center; gap: 14px; font-size: clamp(25px, 2.15vw, 34px); letter-spacing:.04em }
+.chapter-links { display: flex; gap: clamp(28px, 5vw, 72px); border-bottom: 1px solid var(--rule) }
+.chapter-links a { display: flex; align-items: center; gap: 12px; padding: 22px 0; font: 500 17px/1.4 var(--font-serif); letter-spacing: .12em; color: #3d4c45; transition: color .3s }
+.chapter-links b { font-weight: 600; color: var(--cinnabar) }
+.chapter-links a:hover { color: var(--ink) }
+
+.ich-main { padding-block: 64px 112px; display: grid; grid-template-columns: minmax(0,1fr); gap: 104px }
+.ich-section { scroll-margin-top: 96px }
+.sec-head { display: flex; align-items: center; flex-wrap: wrap; gap: 24px; padding-bottom: 22px; border-bottom: 1px solid var(--ink) }
+.sec-head h2 { display: inline-flex; align-items: center; gap: 16px; font-size: clamp(26px, 2.2vw, 34px); letter-spacing: .12em }
 .sec-head h2 span {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--paper);
   display: inline-grid;
   place-items: center;
+  width: 32px;
+  height: 32px;
+  font-size: 16px;
+  letter-spacing: 0;
+  color: #fbf1e4;
   background-color: var(--cinnabar);
-  width: 25px;
-  height: 28px;
-  border-radius: 4px 3px 6px 3px;
-  box-shadow: inset 0 0 0 2px var(--cinnabar), inset 0 0 0 3px #fffc;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 2px var(--cinnabar), inset 0 0 0 3px #fbf1e4aa;
 }
-.sec-head small, .sec-head p, .atlas-note { font-size: 13px; line-height: 1.65; color: var(--muted) }
-.sec-head p, .field { margin-left: auto }
 .field {
   display: flex;
   align-items: center;
-  padding: 0 14px;
-  gap: 9px;
-  width: min(330px, 46%);
-  border-radius: 7px;
-  border: 1px solid #cad3c8;
-  background: #fffefa;
+  gap: 10px;
+  margin-left: auto;
+  width: min(300px, 46%);
+  border-bottom: 1px solid var(--rule-strong);
   color: var(--muted);
-  transition: border-color .2s, box-shadow .2s;
+  transition: border-color .3s;
 }
-.field:focus-within { border-color: #52816a; box-shadow: 0 0 0 3px #638d6d1a }
-.field .search-input { background: none; color: var(--ink); border: 0; outline: none; min-width: 0; flex: 1; height: 40px; font-size: 14px }
-.search-input::placeholder { color: #748077 }
-.atlas-controls, .filter-pills, .demo-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
-.atlas-controls { padding-block: 20px 24px; justify-content: space-between; gap: 12px }
-.filter-pills { gap: 4px }
+.field:focus-within { border-color: var(--ink) }
+.field .search-input { background: none; color: var(--ink); border: 0; outline: none; min-width: 0; flex: 1; height: 40px; font-size: 15px; letter-spacing: .04em }
+.search-input::placeholder { color: #8a938d }
+.atlas-controls, .filter-pills, .demo-filter { display: flex; align-items: center; flex-wrap: wrap }
+.atlas-controls { padding-block: 18px 8px; justify-content: space-between; gap: 12px 24px }
+.filter-pills { gap: 4px 24px }
 .pill {
-  padding: 0 clamp(8px, .85vw, 14px);
-  height: 36px;
-  font-size: 14px;
+  position: relative;
+  padding: 8px 0;
+  font-size: 15px;
   white-space: nowrap;
-  color: #435b50;
-  border-radius: 6px;
-  transition: color .24s, background-color .24s;
+  letter-spacing: .06em;
+  color: #6a746e;
+  transition: color .3s;
 }
-.pill:hover { background: #e9eee5 }
-.pill[aria-pressed=true] { color: #fff; background: var(--ink) }
-.demo-filter { cursor: pointer; color: var(--ink); font-size: 13px; padding-block: 8px }
-.demo-filter input { accent-color: var(--ink); width: 15px; height: 15px; cursor: pointer }
-.no-food { text-align: center; padding-block: 48px; color: var(--muted) }
-.no-food .ich-btn { margin-top: 16px; color: var(--ink) }
-.food-grid, .wc-grid, .ip-grid { display: grid; gap: 20px; grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.pill::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 1px; background: currentColor; transform: scaleX(0); transition: transform .5s var(--ease) }
+.pill:hover { color: var(--ink) }
+.pill[aria-pressed=true] { color: var(--ink); font-weight: 600 }
+.pill[aria-pressed=true]::after { transform: scaleX(1) }
+.demo-filter { gap: 8px; cursor: pointer; color: var(--ink); font-size: 14px; letter-spacing: .06em; padding-block: 8px }
+.demo-filter input { accent-color: var(--pine); width: 15px; height: 15px; cursor: pointer }
+.no-food { text-align: center; padding-block: 56px; color: var(--muted) }
+.no-food .ich-btn { margin-top: 18px; color: var(--ink) }
+
+.food-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 52px }
 .food-card {
-  --accent: #24614e;
-  --wash: #edf2e7;
   display: flex;
   flex-direction: column;
+  gap: 16px;
   min-width: 0;
   text-align: left;
-  gap: 15px;
-  padding: clamp(18px, 1.65vw, 26px);
-  background-color: #fffefa;
-  border: 1px solid #e1e2d6;
-  border-radius: 11px;
-  transition: border-color .35s, box-shadow .35s, transform .42s var(--ease);
+  padding: 30px 0 32px;
+  border-bottom: 1px solid var(--rule);
 }
-.food-card:nth-child(4n+2) { --accent: #98553a; --wash: #f8eee1 }
-.food-card:nth-child(4n+3) { --accent: #496a78; --wash: #e9f0ef }
-.food-card:nth-child(4n+4) { --accent: #846523; --wash: #f9f1da }
-.food-heading, .modal-heading { display: flex; align-items: center; gap: 16px; width: 100% }
+.food-heading, .modal-heading { display: flex; align-items: center; gap: 18px; width: 100% }
 .craft-mark {
   flex: none;
   display: block;
-  width: clamp(54px, 4.4vw, 68px);
+  width: clamp(46px, 3.8vw, 56px);
   height: auto;
-  padding: 6px;
-  color: var(--accent, var(--ink));
-  background-color: var(--wash,#eaf0e6);
-  border-radius: 50%;
-  transition: transform .55s var(--ease);
+  color: var(--pine);
+  transition: transform .9s var(--ease), color .4s;
 }
-.food-title { display: grid; gap: 5px }
-.food-heading strong { font-size: clamp(19px, 1.55vw, 24px); line-height: 1.26; letter-spacing: .03em }
-.food-num { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; letter-spacing: .055em }
-.food-num i { width: 17px; height: 1px; background: #a8b6a8 }
-.card-arrow { color: #7b9083; align-self: start; margin-left: auto; transition: transform .4s var(--ease) }
+.food-title { display: grid; gap: 4px }
+.food-heading strong { font-size: clamp(20px, 1.6vw, 24px); line-height: 1.3; letter-spacing: .08em; width: fit-content; background-image: linear-gradient(currentColor,currentColor); background-size: 0 1px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size .7s var(--ease) }
+.food-region { color: var(--muted); font-size: 13px; letter-spacing: .14em }
+.has-label { align-self: start; margin-left: auto; padding-top: 4px; color: var(--cinnabar); font-size: 13px; letter-spacing: .12em; white-space: nowrap }
 .food-intro {
   font-size: 14px;
-  color: #50605b;
-  line-height: 1.82;
+  color: #515e58;
+  line-height: 1.9;
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.food-foot {
-  font-size: 12px;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  width: 100%;
-  padding-top: 13px;
-  margin-top: auto;
-  border-top: 1px solid #e5e6db;
-  line-height: 1.55;
-}
-.food-foot span + span:not(.has-label) { padding-left: 8px; border-left: 1px solid var(--rule) }
-.has-label { margin-left: auto; color: var(--cinnabar); font-weight: 600 }
-.has-label::before { content: ''; display: inline-block; width: 5px; height: 5px; background: currentColor; border-radius: 50%; margin-right: 6px; vertical-align: .16em }
-.atlas-note { margin-top: 20px }
 @media (hover: hover) {
-  .food-card:hover {
-    transform: translateY(-4px);
-    border-color: #a8b9a9;
-    box-shadow: 0 13px 26px -14px #194b3940;
-  }
-  .food-card:hover .craft-mark { transform: rotate(-6deg) scale(1.08) }
-  .food-card:hover .card-arrow { color: var(--cinnabar); transform: translate(3px,-3px) }
+  .food-card:hover .craft-mark { transform: rotate(-8deg) scale(1.06); color: var(--cinnabar) }
+  .food-card:hover strong { background-size: 100% 1px }
 }
-.folio-enter-active { animation: lift .45s var(--delay) var(--ease) backwards }
-.folio-move { transition: transform .4s var(--ease) }
+.folio-enter-active { animation: lift .6s var(--delay) var(--ease) backwards }
+.folio-move { transition: transform .5s var(--ease) }
 
-.wc-grid, .ip-grid { margin-top: 24px }
-.wc-grid { grid-template-columns: repeat(4, minmax(0,1fr)) }
+.wc-grid, .ip-grid { margin-top: 40px }
+.wc-grid { display: grid; gap: 48px 28px; grid-template-columns: repeat(4, minmax(0,1fr)) }
 .wc-card, .ip-card { min-width: 0 }
-.artwork, .ip-portrait { position: relative; overflow: hidden; width: 100%; border-radius: 10px; display: block }
-.artwork { margin-bottom: 17px }
-.artwork img { width: 100%; height: auto; aspect-ratio: 1.5; object-fit: cover; display: block; transition: transform .85s var(--ease) }
-.artwork:hover img { transform: scale(1.055) }
-.zoom {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: #fffefaee;
-  opacity: 0;
-  transform: translateY(4px);
-  transition: opacity .3s, transform .3s var(--ease);
-}
-:is(.ip-portrait, .artwork):is(:hover,:focus-visible) .zoom { opacity: 1; transform: translateY(0) }
-:is(.wc-card,.ip-card,.reader-body) small { color: #8a603d; font-size: 12px; line-height: 1.6 }
-:is(.wc-card,.ip-card,.reader-body) h3 { font-size: clamp(17px,1.36vw,21px); line-height: 1.5; margin-block: 6px 8px }
-:is(.wc-card,.ip-card,.reader-body) p { font-size: 14px; line-height: 1.85; color: #51645b }
-.ip-grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
-.ip-card {
-  display: grid;
-  grid-template-columns: 39% minmax(0,1fr);
+.artwork, .ip-portrait { position: relative; overflow: hidden; width: 100%; display: block; background: #ebe4d5 }
+.artwork { margin-bottom: 18px; cursor: zoom-in }
+.artwork img { width: 100%; height: auto; aspect-ratio: 1.5; object-fit: cover; display: block; transition: transform 1.4s var(--ease) }
+.artwork:hover img { transform: scale(1.05) }
+:is(.wc-card,.ip-card) h3 { font-size: clamp(18px,1.4vw,21px); line-height: 1.5; letter-spacing: .1em; margin-bottom: 8px }
+:is(.wc-card,.ip-card,.reader-body) p { font-size: 14px; line-height: 1.9; color: #51605a }
+.ip-grid { display: grid; gap: 56px; grid-template-columns: repeat(2,minmax(0,1fr)) }
+.ip-card { display: grid; grid-template-columns: 40% minmax(0,1fr); align-items: center; gap: 32px }
+.ip-portrait { display: grid; gap: 8px; background: none; cursor: zoom-in }
+.ip-portrait img { width: 100%; object-fit: cover; aspect-ratio: 1.15; transition: transform 1.4s var(--ease) }
+.ip-portrait img + img { aspect-ratio: 3.1; object-fit: contain; background: #fbf8f0 }
+.ip-portrait:hover img:first-child { transform: scale(1.03) }
+.ip-card h3 { font-size: 28px; letter-spacing: .16em }
+.ip-origin { font-size: 14px; margin-bottom: 12px; color: var(--grain); letter-spacing: .08em }
+
+.ich-btn {
+  display: inline-flex;
+  justify-content: center;
   align-items: center;
-  gap: 22px;
-  padding: 18px;
-  background: #f3eee2;
-  border-radius: 12px;
+  padding: 0 22px;
+  min-height: 44px;
+  border-radius: var(--radius);
+  border: 1px solid var(--ink);
+  font-size: 15px;
+  letter-spacing: .1em;
+  transition: background-color .3s, color .3s;
 }
-.ip-card + .ip-card { background: #e9f0e7 }
-.ip-portrait { display: grid; gap: 6px }
-.ip-portrait img { width: 100%; object-fit: cover; aspect-ratio: 1.15; border-radius: 6px }
-.ip-portrait img + img { aspect-ratio: 3.1; object-fit: contain; background: #fffef7 }
-.ip-card h3 { font-size: 27px }
-.ip-origin { font-size: 13px; margin-bottom: 10px; font-weight: 600 }
+.ich-btn:hover { background-color: var(--ink); color: var(--paper) }
+.ich-btn--primary { background-color: var(--pine); color: #fbf7ee; border-color: var(--pine) }
+.ich-btn--primary:hover { background-color: var(--pine-deep); border-color: var(--pine-deep) }
 
 :global(html:has(.ich-page dialog[open])) { overflow: hidden }
 .reader {
-  width: min(580px, calc(100vw - 36px));
+  width: min(600px, calc(100vw - 36px));
   margin: auto;
   border: 0;
-  border-radius: 14px;
-  background: #fffef8;
+  border-radius: 4px;
+  background: var(--paper);
   color: var(--ink);
-  box-shadow: 0 22px 75px #081f2544;
+  box-shadow: 0 30px 90px #081f2540;
   max-height: 90dvh;
   overscroll-behavior: contain;
 }
-.reader[open] { animation: lift .36s var(--ease) }
-.reader::backdrop { background: #09241fab; backdrop-filter: blur(5px) }
-.reader.wide { width: min(800px, calc(100vw - 36px)) }
-.reader-bar, .reader-bar div, .modal-heading { display: flex; align-items: center }
+.reader[open] { animation: lift .5s var(--ease) }
+.reader::backdrop { background: #09241f99; backdrop-filter: blur(6px) }
+.reader.wide { width: min(820px, calc(100vw - 36px)) }
+.reader-bar, .reader-bar div { display: flex; align-items: center }
 .reader-bar {
   position: sticky;
   top: 0;
   z-index: 1;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 22px;
-  background: #fffef8;
+  padding: 12px 18px 12px 28px;
+  background: var(--paper);
   border-bottom: 1px solid var(--rule);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  letter-spacing: .1em;
 }
+.reader-bar em { margin-left: 14px; font-style: normal; color: var(--muted); letter-spacing: .04em; font-variant-numeric: tabular-nums }
 .reader-bar div { gap: 4px }
-.reader-bar button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-size: 17px }
-.reader-bar button:hover { background-color: #f0f2e9 }
-.modal-close { margin-left: 10px; background: #eff0e9 }
-.reader-body { padding: 26px; animation: lift .33s var(--ease) }
-.reader-body h3 { font-size: 24px; margin-block: 4px 0 }
-.reader-body h4 { margin-bottom: 7px; font-size: 17px }
-.modal-box, .modal-actions { margin-top: 22px }
-.gallery { margin-bottom: 20px; background: #f8f5ef; border-radius: 9px; overflow: hidden }
-.gallery img { display: block; width: 100%; max-height: 49dvh; object-fit: contain }
+.reader-bar button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; font-size: 17px; transition: background-color .3s }
+.reader-bar button:hover { background-color: #ebe5d8 }
+.modal-close { margin-left: 8px }
+.reader-body { padding: 34px 28px 36px; animation: lift .45s var(--ease) }
+.reader-body h3 { font-size: 26px; letter-spacing: .06em; line-height: 1.45 }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 25px; overflow: hidden; margin-top: 6px; color: var(--muted); font-size: 13px; letter-spacing: .08em }
+.meta span { position: relative }
+.meta span + span::before { content: ""; position: absolute; left: -13px; top: 50%; width: 1px; height: 11px; margin-top: -6px; background: var(--rule-strong) }
+.modal-heading .craft-mark { width: 64px; color: var(--cinnabar) }
+.reader-body h4 { margin-bottom: 8px; font-size: 16px; letter-spacing: .12em; color: var(--pine) }
+.modal-box { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--rule) }
+.modal-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px }
+.gallery { margin-bottom: 24px; background: #f1ece1; overflow: hidden }
+.gallery img { display: block; width: 100%; max-height: 52dvh; object-fit: contain }
 .gallery.character img { max-height: 34dvh }
 .gallery.character img + img { max-height: 14dvh }
-.gallery ~ p { margin-top: 8px }
+.gallery ~ p { margin-top: 16px }
 
-@keyframes spread { from { transform: scale(1.035) } to { transform: scale(1) } }
-@keyframes lift { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: translateY(0) } }
+@keyframes spread { from { transform: scale(1.04) } to { transform: scale(1) } }
+@keyframes lift { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: translateY(0) } }
 @media (max-width: 1100px) {
-  .atlas-controls { align-items: start }
-  .filter-pills { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); flex: 1 }
-  .pill { padding-inline: 4px }
-  .food-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  .wc-grid { grid-template-columns: repeat(2, minmax(0,1fr)); row-gap: 32px }
+  .food-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px }
+  .wc-grid { grid-template-columns: repeat(2, minmax(0,1fr)) }
   .ip-grid { grid-template-columns: minmax(0,1fr) }
-  .ip-card { grid-template-columns: min(30%,220px) minmax(0,1fr) }
+  .ip-card { grid-template-columns: min(34%,260px) minmax(0,1fr) }
 }
 @media (max-width: 760px) {
-  .ich-main { padding-block: 28px 90px; gap: 48px }
-  .ich-banner__inner { padding-block: 34px 38px }
-  .ich-banner::before { background: linear-gradient(90deg, #f8f5ebfa, #f8f5ebda 48%, #f8f5eb38 94%), url('/images/river.webp') 65% 60%/cover no-repeat }
-  .ich-banner p { max-width: min(78%,26em); font-size: 14px; margin-block: 13px 19px }
-  .ich-btn { font-size: 13px; padding-inline: 14px; gap: 8px }
-  .chapter-links { padding-block: 12px }
-  .chapter-links a { gap: 6px; padding: 7px 4px; justify-content: center; font-size: 15px }
-  .chapter-links .el-icon { display: none }
-  .sec-head { gap: 10px; padding-bottom: 14px }
-  .sec-head p { width: 100% }
-  .sec-head h2 { gap: 10px }
-  .atlas-controls { gap: 6px }
-  .filter-pills { grid-template-columns: repeat(4, minmax(0, 1fr)) }
-  .food-grid, .wc-grid { gap: 14px }
-  .food-heading { gap: 12px }
-  .food-card { gap: 12px; padding: 16px }
-  .card-arrow { font-size: 14px }
-  .has-label::before { display: none }
-  .reader-bar { padding: 10px 14px }
-  .reader-body { padding: 18px }
-  .reader-body h3 { font-size: 20px }
-  .modal-heading { gap: 12px }
-  .modal-actions { gap: 8px }
-  .modal-actions .ich-btn { min-height: 44px; padding-inline: 7px; flex: 1 }
-  .food-heading strong { font-size: 18px }
-}
-@media (max-width: 620px) {
-  h1 { font-size: clamp(27px,7.95vw,36px); gap: 10px }
-  .ich-banner__actions { gap: 9px }
-  .ich-banner__inner { padding-block: 28px }
-  .ich-banner p { max-width: min(85%,25em) }
-  .chapter-links a { font-size: clamp(13px,3.7vw,16px) }
-  .sec-head .field { width: 100%; flex: 1 0 100% }
-  .sec-head:first-child:has(.field) { padding-bottom: 0; border: 0 }
-  .atlas-controls { padding-block: 13px 17px; align-items: center }
-  .filter-pills { flex: 1 0 100%; gap: 4px }
-  .pill { padding-inline: 1px; font-size: 13px }
-  .demo-filter { padding: 9px 4px }
-  .food-grid, .wc-grid, .ip-card { grid-template-columns: minmax(0,1fr) }
-  .wc-grid { gap: 26px }
-  .food-card { padding: 18px }
+  .ich-banner__inner { padding-block: 40px 44px }
+  .ich-banner::before { background: linear-gradient(90deg, #f8f5eefa, #f8f5eedd 50%, #f8f5ee40 96%), url('/images/river.webp') 65% 60%/cover no-repeat }
+  .ich-banner p { max-width: min(82%,26em); font-size: 14px; margin-top: 14px }
+  .chapter-links { gap: 0; justify-content: space-between }
+  .chapter-links a { gap: 8px; padding: 16px 0; font-size: 15px; letter-spacing: .06em }
+  .ich-main { padding-block: 40px 72px; gap: 64px }
+  .sec-head { gap: 12px; padding-bottom: 16px }
+  .sec-head h2 { gap: 12px }
+  .sec-head h2 span { width: 28px; height: 28px; font-size: 14px }
+  .field { width: 100%; flex: 1 0 100%; margin-left: 0 }
+  .sec-head:has(.field) { border-bottom: 0; padding-bottom: 0 }
+  .sec-head:has(.field) .field { border-bottom-color: var(--ink) }
+  .atlas-controls { padding-block: 14px 4px }
+  .filter-pills { gap: 2px 18px }
+  .pill { font-size: 14px }
+  .food-grid { grid-template-columns: minmax(0,1fr) }
+  .food-card { padding: 24px 0 26px; gap: 12px }
+  .food-heading { gap: 14px }
   .food-heading strong { font-size: 21px }
   .food-intro { -webkit-line-clamp: 3 }
-  .has-label::before { display: inline-block }
-  .ip-card { gap: 16px }
-  .ip-portrait { grid-template-columns: 1fr; max-width: 260px; margin-inline: auto }
+  .wc-grid { gap: 36px 16px }
+  .ip-card { grid-template-columns: minmax(0,1fr); gap: 20px }
+  .ip-portrait { max-width: 280px }
+  .reader-bar { padding: 8px 10px 8px 18px }
+  .reader-body { padding: 24px 20px 28px }
+  .reader-body h3 { font-size: 21px }
+  .modal-heading { gap: 14px }
+  .modal-heading .craft-mark { width: 52px }
+  .modal-actions .ich-btn { flex: 1; padding-inline: 8px; font-size: 14px; letter-spacing: .04em }
+}
+@media (max-width: 420px) {
+  .wc-grid { grid-template-columns: minmax(0,1fr) }
   .gallery.character img, .gallery.character img + img { max-height: none }
-  .modal-actions .ich-btn { font-size: 12px }
 }
 @media (prefers-reduced-motion: reduce) {
   .ich-page *, .ich-banner::before, .reader[open] { animation: none !important; transition: none !important; transform: none !important }

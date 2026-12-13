@@ -240,4 +240,14 @@ CREATE TABLE IF NOT EXISTS tb_label_card (
  product_id INT PRIMARY KEY, payload TEXT NOT NULL, confirmed_by VARCHAR(64) NOT NULL,
  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(product_id) REFERENCES tb_product(order_id) ON DELETE CASCADE
 );
+-- 只追加发布快照。当前卡仍供消费者读取，旧版历史不伪造新规则或人工确认信息。
+CREATE TABLE IF NOT EXISTS tb_label_card_revision (
+ product_id INT NOT NULL, version_no INT NOT NULL, confirmed_by VARCHAR(64) NOT NULL,
+ confirmed_at TIMESTAMP NOT NULL, rule_version VARCHAR(32) NOT NULL, payload TEXT NOT NULL,
+ PRIMARY KEY(product_id, version_no)
+);
+INSERT INTO tb_label_card_revision(product_id, version_no, confirmed_by, confirmed_at, rule_version, payload)
+SELECT c.product_id, 1, c.confirmed_by, COALESCE(c.updated_at,CURRENT_TIMESTAMP), 'legacy', c.payload
+FROM tb_label_card c
+WHERE NOT EXISTS (SELECT 1 FROM tb_label_card_revision r WHERE r.product_id=c.product_id);
 CREATE TABLE IF NOT EXISTS demo_version (version INT PRIMARY KEY);

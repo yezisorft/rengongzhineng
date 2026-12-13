@@ -1,7 +1,10 @@
 <template>
   <!-- 浮动按钮(仅 farmer/buyer 且已登录时显示),可拖动 -->
-  <div
+  <button
     v-if="shouldShow"
+    type="button"
+    :aria-label="isOpen ? '收起本地助手' : '打开本地助手'"
+    :aria-expanded="isOpen"
     ref="fabEl"
     class="agent-fab"
     :class="{ 'agent-fab--open': isOpen }"
@@ -13,7 +16,7 @@
       <ChatDotRound v-if="!isOpen" />
       <Close v-else />
     </el-icon>
-  </div>
+  </button>
 
   <!-- 聊天面板,按住头部可拖动 -->
   <transition name="agent-slide">
@@ -22,7 +25,7 @@
       <div class="agent-header" @pointerdown="startDrag($event, 'panel')">
         <div class="agent-header__title">
           <el-icon :size="18"><Service /></el-icon>
-          <span>{{ offline ? '本地助手 · 规则模式' : '智能助手' }}</span>
+          <span>{{ offline ? '本地助手（规则模式）' : '智能助手' }}</span>
         </div>
         <el-icon class="agent-header__close" :size="18" @pointerdown.stop @click="isOpen = false">
           <Close />
@@ -165,7 +168,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick, watch } from 'vue'
+import { ref, reactive, computed, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   ChatDotRound, Close, Service, Loading,
@@ -184,6 +187,7 @@ const regionOptions = regionData
 
 function setFormRef(msg, el) {
   if (el) formRefs[msg.pendingId] = el
+  else delete formRefs[msg.pendingId]
 }
 
 /**
@@ -262,6 +266,7 @@ const shouldShow = computed(() => {
 const agentEnabled = ref(true)
 const offline = ref(true)
 const sessionId = ref(localStorage.getItem('agent_session_id') || '')
+let sessionEpoch = 0
 const messages = ref([])
 const inputText = ref('')
 const loading = ref(false)
@@ -300,6 +305,7 @@ function startDrag(e, target) {
   drag.origY = rect.top
   window.addEventListener('pointermove', onDragMove)
   window.addEventListener('pointerup', endDrag)
+  window.addEventListener('pointercancel', endDrag)
 }
 
 function onDragMove(e) {
@@ -319,7 +325,21 @@ function endDrag() {
   drag.target = null
   window.removeEventListener('pointermove', onDragMove)
   window.removeEventListener('pointerup', endDrag)
+  window.removeEventListener('pointercancel', endDrag)
 }
+
+function keepInViewport() {
+  endDrag()
+  if (fabPos.value) fabPos.value = clampPos(fabPos.value.x, fabPos.value.y, 'fab')
+  if (panelPos.value) panelPos.value = panelEl.value
+    ? clampPos(panelPos.value.x, panelPos.value.y, 'panel') : null
+}
+onMounted(() => window.addEventListener('resize', keepInViewport))
+onBeforeUnmount(() => {
+  sessionEpoch++
+  endDrag()
+  window.removeEventListener('resize', keepInViewport)
+})
 
 /** 拖动范围限制在视口内 */
 function clampPos(x, y, target) {
@@ -335,8 +355,10 @@ function clampPos(x, y, target) {
 
 /** 加载历史消息 */
 async function loadHistory() {
+  const epoch = sessionEpoch
   try {
     const res = await getAgentHistory(sessionId.value)
+    if (epoch !== sessionEpoch || messages.value.length) return
     if (res.data && Array.isArray(res.data)) {
       // 从 toolEvent("confirm:<pendingId>")里恢复未决确认卡——但只恢复最后一张:
       // 更早的 pending 已被后端作废(同 session 挂新 pending 时清除),点了也只能拿到超时
@@ -363,6 +385,7 @@ async function loadHistory() {
     }
   } catch (e) {
     // 历史加载失败不阻断,清掉旧 sessionId
+    if (epoch !== sessionEpoch || messages.value.length) return
     sessionId.value = ''
     localStorage.removeItem('agent_session_id')
   }
@@ -378,15 +401,17 @@ async function togglePanel() {
   isOpen.value = !isOpen.value
   if (!isOpen.value) return
   // 每次打开都查状态(admin 可能在后台切了开关)
+  const epoch = sessionEpoch
   try {
     const res = await getAgentStatus()
+    if (epoch !== sessionEpoch) return
     agentEnabled.value = res.data.enabled
     offline.value = res.data.offline
   } catch (e) {
     // 查询失败(网络抖动)不代表已停用:保持可用,后续 chat 失败会给出真实错误
   }
   // 首次打开加载历史(只在 messages 为空时)
-  if (messages.value.length === 0 && agentEnabled.value && sessionId.value) {
+  if (epoch === sessionEpoch && messages.value.length === 0 && agentEnabled.value && sessionId.value) {
     await loadHistory()
   }
   scrollToBottom()
@@ -394,6 +419,7 @@ async function togglePanel() {
 
 /** 发送消息 */
 async function handleSend() {
+  const epoch = sessionEpoch
   const text = inputText.value.trim()
   if (!text || loading.value) return
 
@@ -408,6 +434,7 @@ async function handleSend() {
       message: text,
       sessionId: sessionId.value || undefined
     })
+    if (epoch !== sessionEpoch) return
     const d = res.data
     // 保存 sessionId
     if (d.sessionId && d.sessionId !== sessionId.value) {
@@ -435,14 +462,17 @@ async function handleSend() {
       formRules: formState ? formState.rules : null
     })
   } catch (e) {
+    if (epoch !== sessionEpoch) return
     messages.value.push({
       role: 'assistant',
       content: '抱歉,出了点问题:' + (e.message || '请稍后重试'),
       needsConfirm: false, pendingId: null, resolved: true
     })
   } finally {
-    loading.value = false
-    scrollToBottom()
+    if (epoch === sessionEpoch) {
+      loading.value = false
+      scrollToBottom()
+    }
   }
 }
 
@@ -458,6 +488,7 @@ const CONFIRM_STATUS_TEXT = {
 
 /** 确认/取消写操作(表单卡先做必填校验,提交编辑值作为 args) */
 async function handleConfirm(msg, accept) {
+  const epoch = sessionEpoch
   let args
   if (accept && msg.form && msg.form.length) {
     const formRef = formRefs[msg.pendingId]
@@ -471,6 +502,7 @@ async function handleConfirm(msg, accept) {
     }
     args = collectFormArgs(msg)
   }
+  if (epoch !== sessionEpoch || msg.confirming || msg.resolved) return
   msg.confirming = true
   msg.confirmError = null
   try {
@@ -480,6 +512,7 @@ async function handleConfirm(msg, accept) {
       sessionId: sessionId.value,
       args: accept ? args : undefined
     })
+    if (epoch !== sessionEpoch) return
     const status = res.data.status || (res.data.success ? 'executed' : 'error')
     // 校验未通过(pending 未被后端消费):表单卡保持可编辑并展示原因,改完可再提交;
     // 执行失败(pending 已消费)则正常关闭卡片,重试需重新发起
@@ -497,7 +530,7 @@ async function handleConfirm(msg, accept) {
       needsConfirm: false, pendingId: null, resolved: true
     })
   } catch (e) {
-    ElMessage.error('确认失败:' + (e.message || '请重试'))
+    if (epoch === sessionEpoch) ElMessage.error('确认失败:' + (e.message || '请重试'))
   } finally {
     msg.confirming = false
     scrollToBottom()
@@ -513,34 +546,38 @@ function scrollToBottom() {
   })
 }
 
-// 登出时清理
-watch(() => userStore.isLoggedIn(), (loggedIn) => {
-  if (!loggedIn) {
-    isOpen.value = false
-    messages.value = []
-    sessionId.value = ''
-    localStorage.removeItem('agent_session_id')
-  }
-})
+// 切换账户时登录状态可能一直为真，旧请求返回后也不能恢复上一位用户的会话。
+watch([() => userStore.token, () => userStore.userInfo?.userName, () => userStore.role], () => {
+  sessionEpoch++
+  isOpen.value = false
+  inputText.value = ''
+  messages.value = []
+  loading.value = false
+  sessionId.value = ''
+  agentEnabled.value = true
+  offline.value = true
+  localStorage.removeItem('agent_session_id')
+}, { flush: 'sync' })
 </script>
 
 <style scoped>
 /* ===== 浮动按钮 ===== */
 .agent-fab {
+  border: 0;
   position: fixed;
   right: 24px;
   bottom: 24px;
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-light));
+  background: var(--color-primary);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: grab;
   box-shadow: var(--shadow-lg);
-  z-index: 9998;
+  z-index: 1202;
   cursor: grab;
   touch-action: none;   /* 触屏拖动时不滚动页面 */
   transition: transform var(--transition-fast), box-shadow var(--transition-fast);
@@ -560,10 +597,12 @@ watch(() => userStore.isLoggedIn(), (loggedIn) => {
   bottom: 24px;
   width: 380px;
   height: 520px;
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
   background: var(--color-bg-primary);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xl);
-  z-index: 9999;
+  z-index: 1203;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -575,7 +614,7 @@ watch(() => userStore.isLoggedIn(), (loggedIn) => {
   align-items: center;
   justify-content: space-between;
   padding: var(--spacing-3) var(--spacing-4);
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-light));
+  background: var(--color-primary);
   color: #fff;
   cursor: grab;
   user-select: none;      /* 拖动时不选中文本 */
@@ -749,6 +788,7 @@ watch(() => userStore.isLoggedIn(), (loggedIn) => {
   .agent-panel {
     width: calc(100vw - 32px);
     height: calc(100vh - 120px);
+    height: calc(100dvh - 120px);
     right: 16px;
     bottom: 88px;
   }
@@ -760,10 +800,8 @@ watch(() => userStore.isLoggedIn(), (loggedIn) => {
 </style>
 
 <style>
-/* 表单下拉弹层(el-select/el-cascader 的 popper)teleport 到 body,scoped 样式够不着。
-   助手面板 z-index 9999 高于 Element Plus 弹层默认值(从 2000 起),
-   不抬高的话套餐/联系人下拉会被面板边缘覆盖。 */
+/* 表单下拉弹层 teleport 到 body，层级高于面板，避免遮挡其他对话框。 */
 .agent-form-popper {
-  z-index: 10001 !important;
+  z-index: 1204 !important;
 }
 </style>

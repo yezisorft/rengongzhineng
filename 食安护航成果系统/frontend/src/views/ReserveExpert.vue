@@ -28,7 +28,7 @@
                 <div class="expert-info">
                   <h3 class="expert-name">{{ expert.realName }}</h3>
                   <div class="expert-title">{{ expert.profession || '农业专家' }}</div>
-                  <div class="expert-desc">{{ expert.position || '' }}{{ expert.belong ? ' · ' + expert.belong : '' }}</div>
+                  <div class="expert-desc">{{ expert.position || '' }}{{ expert.belong ? '，' + expert.belong : '' }}</div>
                   <div class="expert-stats">
                     <span>
                       <el-icon><Phone /></el-icon>
@@ -41,7 +41,6 @@
                     v-if="canConsultEntry"
                     type="primary"
                     @click="handleReserve(expert)"
-                    :disabled="!userStore.isLoggedIn()"
                   >
                     立即预约
                   </el-button>
@@ -75,7 +74,7 @@
                     </div>
                     <div
                       class="status-badge"
-                      :class="reserve.status === 1 ? 'status-completed' : (reserve.status === 2 ? 'status-rejected' : 'status-pending')"
+                      :class="['status-pending', 'status-completed', 'status-rejected', 'status-cancelled'][reserve.status]"
                     >
                       {{ getReserveStatusText(reserve.status) }}
                     </div>
@@ -259,10 +258,10 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-// 仅农户/买家可预约专家；未登录时展示按钮（禁用）引导登录
+// 仅农户/买家可预约专家，访客选中专家后先登录。
 const canConsultEntry = computed(() => !userStore.isLoggedIn() || ['farmer', 'buyer'].includes(userStore.role))
 
-const activeTab = ref('experts')
+const activeTab = ref(route.query.tab === 'my-reserves' ? 'my-reserves' : 'experts')
 const loadingExperts = ref(false)
 const loadingReserves = ref(false)
 
@@ -332,7 +331,8 @@ const getReserveStatusText = (status) => {
   const map = {
     0: '待处理',
     1: '已完成',
-    2: '已拒绝'
+    2: '已拒绝',
+    3: '已过期'
   }
   return map[status] || '未知'
 }
@@ -351,7 +351,7 @@ const formatDateTime = (dateStr) => {
 
 // 登录
 const handleLogin = () => {
-  router.push({ path: '/login', query: { redirect: '/reserve' } })
+  router.push({ path: '/login', query: { redirect: '/reserve?tab=my-reserves' } })
 }
 
 // 查看专家详情
@@ -363,7 +363,8 @@ const handleViewDetail = (expert) => {
 const handleReserve = (expert) => {
   if (!userStore.isLoggedIn()) {
     ElMessage.info('请先登录后预约')
-    router.push({ path: '/login', query: { redirect: `/reserve?expert=${expert.userName}` } })
+    const redirect = router.resolve({ path: '/reserve', query: { expert: expert.userName } }).fullPath
+    router.push({ path: '/login', query: { redirect } })
     return
   }
   if (!['farmer', 'buyer'].includes(userStore.role)) {
@@ -417,7 +418,6 @@ const handleSubmitReserve = async () => {
     ElMessage.success('预约成功，请等待专家处理')
     reserveDialogVisible.value = false
     activeTab.value = 'my-reserves'
-    await loadMyReserves()
   } catch (error) {
     if (error !== false) {
       ElMessage.error(error.message || '预约失败')
@@ -497,7 +497,7 @@ onMounted(async () => {
     }
   } else if (route.query.expert) {
     ElMessage.info('请先登录后预约')
-    router.push({ path: '/login', query: { redirect: `/reserve?expert=${route.query.expert}` } })
+    router.replace({ path: '/login', query: { redirect: route.fullPath } })
   }
 })
 </script>
