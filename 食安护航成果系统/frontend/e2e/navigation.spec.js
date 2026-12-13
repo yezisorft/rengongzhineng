@@ -74,11 +74,23 @@ test('工作台带商品编号的快捷入口能打开详情，无权访问的�
 })
 
 test('横屏可关闭业务助手，退出后迟到的回复不会恢复会话', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('token')) localStorage.setItem('agent_session_id', 'stale-session')
+  })
+  const agentRequests = []
+  page.on('request', request => {
+    const pathname = new URL(request.url()).pathname
+    if (/\/assets\/(AgentWidget|element-china-area-data)-/.test(pathname)) agentRequests.push(pathname)
+  })
   await page.goto('/login?redirect=/market')
+  await expect(page.locator('.roles:visible').first()).toBeVisible()
+  await expect(page.locator('.agent-fab')).toHaveCount(0)
+  expect(agentRequests).toEqual([])
   await chooseRole(page, '买家')
   await expect(page).toHaveURL(/\/market$/)
   await page.setViewportSize({ width: 844, height: 390 })
   await page.locator('.agent-fab').click()
+  expect(await page.evaluate(() => localStorage.getItem('agent_session_id'))).toBeNull()
   const panel = page.locator('.agent-panel')
   await expect(panel).toBeVisible()
   await expect(panel.locator('.agent-header__close')).toBeInViewport()

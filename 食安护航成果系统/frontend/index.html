@@ -5,10 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>食安护航｜浙江非遗食品助农服务平台</title>
   <link rel="icon" href="/seal.svg">
+  <script>
+    // The default scene is used immediately on the portal. Other landing routes do not need it.
+    if (location.pathname === '/') {
+      const preload = document.createElement('link')
+      preload.rel = 'preload'
+      preload.as = 'image'
+      preload.href = '/images/river.webp'
+      preload.fetchPriority = 'high'
+      document.head.append(preload)
+    }
+  </script>
+  <!-- Keep the shared classic script ahead of the Vue entry in both Vite dev and build output. -->
+  <script defer src="/label/data.js"></script>
 </head>
 <body>
   <div id="app"></div>
-  <script src="/label/data.js"></script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

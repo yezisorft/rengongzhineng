@@ -2,6 +2,9 @@
 server:
   address: 127.0.0.1
   port: 17658
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,text/javascript,application/javascript
   servlet:
     context-path: /
 spring:

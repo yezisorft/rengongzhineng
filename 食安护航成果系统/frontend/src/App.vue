@@ -7,21 +7,22 @@
       </Transition>
     </router-view>
     <AiExpertWidget :key="assistantAccount" />
-    <AgentWidget />
+    <AgentWidget v-if="showAgent" />
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, defineAsyncComponent, onMounted } from 'vue'
 import PortalHeader from '@/components/PortalHeader.vue'
 import { useUserStore } from '@/stores/user'
 import { getUserInfo } from '@/api/user'
-import AgentWidget from '@/components/AgentWidget.vue'
 import AiExpertWidget from '@/components/AiExpertWidget.vue'
 
+const AgentWidget = defineAsyncComponent(() => import('@/components/AgentWidget.vue'))
 const publicPages = ['PortalHome', 'Home', 'IchFoods', 'Market', 'ProductList', 'ProductDetail',
   'ExpertHelp', 'ExpertDetail', 'KnowledgeList', 'KnowledgeDetail']
 const userStore = useUserStore()
+const showAgent = computed(() => userStore.isLoggedIn() && userStore.hasRole(['farmer', 'buyer']))
 // 换账号或角色后不能复用上一个人的会话、输入草稿或内存密钥。
 const assistantAccount = computed(() => userStore.isLoggedIn()
   ? [userStore.role, userStore.userInfo?.userName].join('/') : 'guest')

@@ -3,7 +3,7 @@
  */
 
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { login, register } from '@/api/user'
 
 export const useUserStore = defineStore('user', () => {
@@ -11,6 +11,11 @@ export const useUserStore = defineStore('user', () => {
   const token = ref(localStorage.getItem('token') || '')
   const userInfo = ref(JSON.parse(localStorage.getItem('userInfo') || 'null'))
   const role = ref(localStorage.getItem('role') || '')
+
+  // 登录变化时清理会话，即使农户/买家助手还未加载。初始加载保留当前账号的会话。
+  watch([token, () => userInfo.value?.userName, role], () => {
+    localStorage.removeItem('agent_session_id')
+  }, { flush: 'sync' })
 
   // 登录
   const loginUser = async (loginForm) => {

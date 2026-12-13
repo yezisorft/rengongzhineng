@@ -34,7 +34,7 @@
       <ul class="experts-list">
         <li v-for="expert in featuredExperts" :key="expert.id" class="expert-card">
           <span class="expert-avatar">
-            <img v-if="expert.avatar" :src="expert.avatar" :alt="expert.name" />
+            <img v-if="expert.avatar" :src="expert.avatar" :alt="expert.name" loading="lazy" />
             <span v-else class="expert-avatar-fallback">{{ (expert.name || '专').charAt(0) }}</span>
           </span>
           <span class="expert-info">

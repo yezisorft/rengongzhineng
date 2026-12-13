@@ -7,7 +7,7 @@
         <h2 id="story-title" class="section-title">非遗与食安专题</h2>
         <div class="story-grid">
           <button type="button" class="lead" @click="openArticle(lead)">
-            <span class="art-image"><img :src="lead.image" alt=""></span>
+            <span class="art-image"><img :src="lead.image" alt="" loading="lazy" fetchpriority="low"></span>
             <span class="tag">{{ lead.tag }}</span>
             <strong>{{ lead.title }}</strong>
             <span class="abstract">{{ lead.summary }}</span>

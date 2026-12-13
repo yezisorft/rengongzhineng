@@ -556,7 +556,6 @@ watch([() => userStore.token, () => userStore.userInfo?.userName, () => userStor
   sessionId.value = ''
   agentEnabled.value = true
   offline.value = true
-  localStorage.removeItem('agent_session_id')
 }, { flush: 'sync' })
 </script>
 

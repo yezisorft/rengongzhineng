@@ -8,6 +8,13 @@
 
 执行 `npm run build` 后，后端从 `frontend/dist` 读取静态资源。浏览器测试针对打包后的页面，见[验证命令](../tests/README.md)。修改 Vite 依赖时一起更新 `package-lock.json`。
 
+## 首次加载
+
+- Vite 在编译模板时按需导入 Element Plus 组件。全局保留中文配置、服务、现用的命名图标和完整样式表。新增通过字符串解析的动态图标时，更新 `src/main.js` 的注册。页面内使用的其他图标优先局部导入。[Element Plus 按需导入说明](https://element-plus.org/en-US/guide/quickstart.html#on-demand-import)
+- 业务助手在农户或买家登录后加载。游客和其他角色不会下载它及地区选择数据。用户存储在账号变化时同步清除旧会话，刷新同一账号时可继续读取历史。
+- 直接打开首页时，浏览器提前请求杭州画卷。三幅画卷仍用原图，专题首图和大厅头像通过浏览器按可视距离安排加载。共享标签数据以 `defer` 提前下载，保持在 Vue 入口前执行。工坊和消费者标签页继续直接使用同一份数据。
+- Spring Boot 的 `demo` 配置可压缩 HTML、CSS 和 JavaScript。实际传输量取决于浏览器支持及部署环境。
+
 ## 入口和数据
 
 | 路径 | 维护位置 | 交互约定 |
